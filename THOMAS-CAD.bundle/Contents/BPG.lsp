@@ -1081,12 +1081,21 @@
   (princ "\n[THOMAS-CAD] Mengecek update di background...")
   (princ))
 
-;;; ---------- module loader (v2.0: QS, Struktur, Arsitek, MEP) ---
+;;; ---------- module loader (v3.0: UI, BBS, QS, STR, ARC, MEP) ---
 (defun bpg:loadmodules ( / d mod)
   (if (setq d (bpg:plugindir))
-    (foreach fn '("TCAD_Util.lsp" "TCAD_UI.lsp" "TCAD_QS.lsp" "TCAD_STR.lsp" "TCAD_ARC.lsp" "TCAD_MEP.lsp")
+    (foreach fn '("TCAD_Util.lsp" "TCAD_UI.lsp" "TCAD_BBS.lsp" "TCAD_QS.lsp" "TCAD_STR.lsp" "TCAD_ARC.lsp" "TCAD_MEP.lsp")
       (if (setq mod (findfile (strcat d "\\" fn)))
         (vl-catch-all-apply 'load (list mod))))))
+
+;;; ---------- auto-load native Ribbon Tab (THOMAS-CAD.cuix) ------
+(defun bpg:cuix-init ( / d cuix)
+  (vl-catch-all-apply
+    '(lambda ()
+       (if (and (not (menugroup "THOMAS_CAD"))
+                (setq d (bpg:plugindir))
+                (setq cuix (findfile (strcat d "\\THOMAS-CAD.cuix"))))
+         (vl-catch-all-apply 'vla-load (list (vla-get-menugroups (vlax-get-acad-object)) cuix))))))
 
 (defun bpg:add-cmd (pop label cmd help / it)
   (setq it (vla-addmenuitem pop (vla-get-count pop)
@@ -1119,8 +1128,8 @@
        (vlax-for m menus
          (if (= (strcase (vla-get-name m)) "THOMAS-CAD")
            (setq pop m)))
-       ;; rebuild bila menu lama (v1.0.x/v2.0.x)
-       (if (and pop (< (vla-get-count pop) 9))
+       ;; rebuild bila menu lama (v1.0/v2.0/v2.1)
+       (if (and pop (< (vla-get-count pop) 11))
          (progn
            (vl-catch-all-apply 'vla-removefrommenubar (list pop))
            (vl-catch-all-apply 'vla-delete (list pop))
@@ -1134,6 +1143,8 @@
              "Buka dashboard tombol bergambar THOMAS-CAD")
            (bpg:add-cmd pop "Pipe & Fittings Utility (TC_PIPEFIT)" "TC_PIPEFIT"
              "Library 10 gambar fitting pipa OD/ID + auto-draw ala Mech-Q")
+           (bpg:add-cmd pop "Insert Block & Symbols (TC_SYMBOLS)" "TC_SYMBOLS"
+             "Library 10 block simbol teknik: Utara, Potongan, Diffuser, Sprinkler, FD, Valve, Balloon")
            (bpg:add-cmd pop "Batch Plot Gabung (TOM)" "TOM"
              "Gabung semua frame di Model jadi 1 PDF (perintah: TOM)")
            (vla-addseparator pop (vla-get-count pop))
@@ -1144,6 +1155,8 @@
                ("Rekap Layer Lengkap BOQ (TC_QSLAY)" "TC_QSLAY" "Rekap objek, blok, panjang, dan luas tiap layer")
                nil
                ("Beton, Besi & Bekisting SNI (TC_QSCONC)" "TC_QSCONC" "Hitung m3 beton, semen, pasir, split, besi, plywood")
+               ("Komposisi Beton SNI 7394 + Ritase (TC_MIXDESIGN)" "TC_MIXDESIGN" "K-100 s.d. K-500: semen, pasir, split, air, admixture, truk & kawat bendrat")
+               ("Bar Bending Schedule / BBS (TC_BBS)" "TC_BBS" "Rekap tekukan besi BS 8666/SNI + preview bentuk & tabel CAD/CSV")
                ("Galian & Timbunan Cut/Fill (TC_QSEARTH)" "TC_QSEARTH" "Average end area + swell factor + ritase truck")
                nil
                ("Nomor Urut & Bubble Tag (TC_QSNUM)" "TC_QSNUM" "Buat nomor urut otomatis dengan lingkaran tag")))
@@ -1154,6 +1167,8 @@
                ("Pondasi Telapak / Footing (TC_STFOOT)" "TC_STFOOT" "Ukuran footing, tegangan tanah, pons & tulangan")
                nil
                ("Berat Baja Profil & Rebar (TC_STSTEEL)" "TC_STSTEEL" "WF, H-Beam, UNP, Siku, Hollow & Rebar D8-D32")
+               ("Bar Bending Schedule / BBS (TC_BBS)" "TC_BBS" "Rekap tekukan besi BS 8666/SNI + preview bentuk & tabel CAD/CSV")
+               ("Komposisi Beton SNI 7394 (TC_MIXDESIGN)" "TC_MIXDESIGN" "K-100 s.d. K-500: semen, pasir, split, air, ritase & besi")
                ("Generator Grid As + Bubble (TC_STGRID)" "TC_STGRID" "Gambar grid as X-Y otomatis lengkap bubble 1,2,3 / A,B,C")))
            (bpg:add-sub pop "Engineer - Arsitek"
              '(("Kalkulator & Gambar Tangga (TC_ARSTAIR)" "TC_ARSTAIR" "Hitung optrede/antrede, cek Blondel & gambar potongan")
@@ -1185,8 +1200,9 @@
          (vla-insertinmenubar pop (vla-get-count (vla-get-menubar acad)))))))
 
 (vl-catch-all-apply 'bpg:loadmodules)
+(vl-catch-all-apply 'bpg:cuix-init)
 (vl-catch-all-apply 'bpg:menu-init)
 (vl-catch-all-apply 'bpg:autoupdate)
 
-(princ "\n[THOMAS-CAD v2.1] Visual UI + Icon Toolbar (TC_BAR) + Hub (TC_HUB) + PipeFit + TOM dimuat.")
+(princ "\n[THOMAS-CAD v3.0] Ribbon Tab + BBS + Mix Design SNI + Symbols + Visual UI + TOM dimuat.")
 (princ)

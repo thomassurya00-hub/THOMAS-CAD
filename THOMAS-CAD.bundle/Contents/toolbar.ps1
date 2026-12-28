@@ -176,6 +176,20 @@ function New-Icon([string]$kind, [int]$sz = 34) {
             $g.DrawLine($pC, 4, 12, 8, 12)
             $g.DrawLine($pC, 26, 12, 30, 12)
         }
+        'bbs' {
+            $g.DrawRectangle($pC, 6, 7, 22, 20)
+            $g.DrawLine($pO, 6, 7, 13, 14)
+            $g.DrawLine($pO, 10, 7, 16, 13)
+            $g.FillEllipse($bW, 12, 17, 5, 5)
+            $g.FillEllipse($bW, 20, 17, 5, 5)
+        }
+        'sym' {
+            $g.FillEllipse($bC, 9, 5, 16, 16)
+            $g.DrawEllipse($pW, 9, 5, 16, 16)
+            $g.DrawLine($pO, 17, 21, 9, 30)
+            $g.DrawLine($pW, 13, 13, 21, 13)
+            $g.DrawLine($pW, 17, 9, 17, 17)
+        }
         'upd' {
             $g.DrawArc($pG, 6, 6, 22, 22, -40, 290)
             $pts = @((New-Object Drawing.Point(25,7)), (New-Object Drawing.Point(30,13)), (New-Object Drawing.Point(22,13)))
@@ -202,7 +216,8 @@ $groups = @(
     @{ Title = 'QS / BOQ'; Items = @(
         @{ Icon='qslen';  Label='Panjang';   Cmd='TC_QSLEN';   Tip='Take-Off Panjang per Layer (TC_QSLEN)' },
         @{ Icon='qsarea'; Label='Luas';      Cmd='TC_QSAREA';  Tip='Take-Off Luas & Keliling (TC_QSAREA)' },
-        @{ Icon='qsconc'; Label='Beton';     Cmd='TC_QSCONC';  Tip='Beton, Besi & Bekisting SNI (TC_QSCONC)' }
+        @{ Icon='qsconc'; Label='Beton SNI'; Cmd='TC_MIXDESIGN'; Tip='Komposisi Beton SNI 7394 + Ritase (TC_MIXDESIGN)' },
+        @{ Icon='bbs';    Label='BBS Besi';  Cmd='TC_BBS';       Tip='Bar Bending Schedule BS 8666/SNI (TC_BBS)' }
     )},
     @{ Title = 'Structural'; Items = @(
         @{ Icon='beam';   Label='Balok';     Cmd='TC_STBEAM';  Tip='Desain Balok SNI 2847 (TC_STBEAM)' },
@@ -219,6 +234,7 @@ $groups = @(
         @{ Icon='lux';    Label='Lighting';  Cmd='TC_MEPLUX';  Tip='Lumen Method & Array Lampu (TC_MEPLUX)' }
     )},
     @{ Title = 'System'; Items = @(
+        @{ Icon='sym';    Label='Symbols';   Cmd='TC_SYMBOLS';       Tip='Insert Block & Simbol Teknik (TC_SYMBOLS)' },
         @{ Icon='upd';    Label='Update';    Cmd='(bpg:update-now)'; Tip='Cek Update GitHub Sekarang' }
     )}
 )
@@ -243,7 +259,7 @@ $hdr.Dock = 'Top'
 $form.Controls.Add($hdr)
 
 $lblTitle = New-Object Windows.Forms.Label
-$lblTitle.Text = '  THOMAS-CAD v2.1   |   Drag di sini untuk memindahkan toolbar'
+$lblTitle.Text = '  THOMAS-CAD v3.0   |   Drag di sini untuk memindahkan toolbar'
 $lblTitle.ForeColor = $cMuted
 $lblTitle.Font = $fTitle
 $lblTitle.AutoSize = $true
