@@ -1,11 +1,37 @@
 ﻿<?xml version="1.0" encoding="utf-8"?>
-<ApplicationPackage SchemaVersion="1.0" AutodeskProduct="AutoCAD" ProductType="Application" Name="THOMAS-CAD" Description="THOMAS-CAD - Batch Plot Gabung (BPG): semua frame di Model menjadi 1 PDF multi-halaman" AppVersion="1.0.1" FriendlyVersion="1.0.1" Author="Thomas Surya" ProductCode="{3D3F2BFE-CDBD-430F-A80E-6D4E17F55E7D}" UpgradeCode="{A95B0A01-1CD3-4768-926E-14FDA165623C}">
+<ApplicationPackage SchemaVersion="1.0" AutodeskProduct="AutoCAD" ProductType="Application" Name="THOMAS-CAD" Description="THOMAS-CAD - Batch Plot Gabung (BPG): semua frame di Model menjadi 1 PDF multi-halaman" AppVersion="2.0.0" FriendlyVersion="2.0.0" Author="Thomas Surya" ProductCode="{3D3F2BFE-CDBD-430F-A80E-6D4E17F55E7D}" UpgradeCode="{A95B0A01-1CD3-4768-926E-14FDA165623C}">
   <CompanyDetails Name="Thomas Surya" />
   <Components Description="THOMAS-CAD AutoLISP (AutoCAD 2018-2026 Win64)">
     <RuntimeRequirements OS="Win64" Platform="AutoCAD*" SeriesMin="R22.0" SeriesMax="R25.1" />
-    <ComponentEntry AppName="THOMAS-CAD" Version="1.0.1" ModuleName="./Contents/BPG.lsp" AppDescription="Batch Plot Gabung: semua frame di Model ke 1 PDF multi-halaman" PerDocument="True" LoadOnAutoCADStartup="True">
+    <ComponentEntry AppName="THOMAS-CAD" Version="2.0.0" ModuleName="./Contents/BPG.lsp" AppDescription="Batch Plot Gabung: semua frame di Model ke 1 PDF multi-halaman" PerDocument="True" LoadOnAutoCADStartup="True">
       <Commands GroupName="THOMAS_CAD">
         <Command Local="TOM" Global="TOM" />
+        <Command Local="TC_QSLEN" Global="TC_QSLEN" />
+        <Command Local="TC_QSAREA" Global="TC_QSAREA" />
+        <Command Local="TC_QSBLK" Global="TC_QSBLK" />
+        <Command Local="TC_QSLAY" Global="TC_QSLAY" />
+        <Command Local="TC_QSCONC" Global="TC_QSCONC" />
+        <Command Local="TC_QSEARTH" Global="TC_QSEARTH" />
+        <Command Local="TC_QSNUM" Global="TC_QSNUM" />
+        <Command Local="TC_STBEAM" Global="TC_STBEAM" />
+        <Command Local="TC_STCOL" Global="TC_STCOL" />
+        <Command Local="TC_STSLAB" Global="TC_STSLAB" />
+        <Command Local="TC_STFOOT" Global="TC_STFOOT" />
+        <Command Local="TC_STSTEEL" Global="TC_STSTEEL" />
+        <Command Local="TC_STGRID" Global="TC_STGRID" />
+        <Command Local="TC_ARSTAIR" Global="TC_ARSTAIR" />
+        <Command Local="TC_ARROOM" Global="TC_ARROOM" />
+        <Command Local="TC_ARWALL" Global="TC_ARWALL" />
+        <Command Local="TC_ARMAT" Global="TC_ARMAT" />
+        <Command Local="TC_ARKDB" Global="TC_ARKDB" />
+        <Command Local="TC_ARELEV" Global="TC_ARELEV" />
+        <Command Local="TC_MEPDUCT" Global="TC_MEPDUCT" />
+        <Command Local="TC_MEPCOOL" Global="TC_MEPCOOL" />
+        <Command Local="TC_MEPPIPE" Global="TC_MEPPIPE" />
+        <Command Local="TC_MEPELEC" Global="TC_MEPELEC" />
+        <Command Local="TC_MEPPANEL" Global="TC_MEPPANEL" />
+        <Command Local="TC_MEPLUX" Global="TC_MEPLUX" />
+        <Command Local="TC_MEPTAG" Global="TC_MEPTAG" />
       </Commands>
     </ComponentEntry>
   </Components>

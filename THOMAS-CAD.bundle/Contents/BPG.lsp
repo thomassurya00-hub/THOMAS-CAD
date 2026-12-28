@@ -1081,8 +1081,29 @@
   (princ "\n[THOMAS-CAD] Mengecek update di background...")
   (princ))
 
+;;; ---------- module loader (v2.0: QS, Struktur, Arsitek, MEP) ---
+(defun bpg:loadmodules ( / d mod)
+  (if (setq d (bpg:plugindir))
+    (foreach fn '("TCAD_Util.lsp" "TCAD_QS.lsp" "TCAD_STR.lsp" "TCAD_ARC.lsp" "TCAD_MEP.lsp")
+      (if (setq mod (findfile (strcat d "\\" fn)))
+        (vl-catch-all-apply 'load (list mod))))))
+
+(defun bpg:add-cmd (pop label cmd help / it)
+  (setq it (vla-addmenuitem pop (vla-get-count pop)
+             label (strcat (chr 3) (chr 3) cmd " ")))
+  (if help (vla-put-helpstring it help))
+  it)
+
+(defun bpg:add-sub (parent label items / sub)
+  (setq sub (vla-addsubmenu parent (vla-get-count parent) label))
+  (foreach x items
+    (if (not x)
+      (vla-addseparator sub (vla-get-count sub))
+      (bpg:add-cmd sub (nth 0 x) (nth 1 x) (nth 2 x))))
+  sub)
+
 ;;; ---------- menu bar THOMAS-CAD (seperti YQARCH) ---------------
-(defun bpg:menu-init ( / acad mgs mg menus pop onbar it esc)
+(defun bpg:menu-init ( / acad mgs mg menus pop onbar)
   (vl-catch-all-apply
     '(lambda ()
        (if (= 0 (getvar "MENUBAR")) (setvar "MENUBAR" 1))
@@ -1098,28 +1119,68 @@
        (vlax-for m menus
          (if (= (strcase (vla-get-name m)) "THOMAS-CAD")
            (setq pop m)))
+       ;; rebuild bila menu lama (v1.0.x hanya 4 item)
+       (if (and pop (< (vla-get-count pop) 6))
+         (progn
+           (vl-catch-all-apply 'vla-removefrommenubar (list pop))
+           (vl-catch-all-apply 'vla-delete (list pop))
+           (setq pop nil)))
        (if (not pop)
          (progn
-           (setq esc (strcat (chr 3) (chr 3))
-                 pop (vla-add menus "THOMAS-CAD"))
-           (setq it (vla-addmenuitem pop (vla-get-count pop)
-                      "Batch Plot Gabung (TOM)" (strcat esc "TOM ")))
-           (vla-put-helpstring it "Gabung semua frame di Model jadi 1 PDF (perintah: TOM)")
+           (setq pop (vla-add menus "THOMAS-CAD"))
+           (bpg:add-cmd pop "Batch Plot Gabung (TOM)" "TOM"
+             "Gabung semua frame di Model jadi 1 PDF (perintah: TOM)")
            (vla-addseparator pop (vla-get-count pop))
-           (setq it (vla-addmenuitem pop (vla-get-count pop)
-                      "Cek Update Sekarang" (strcat esc "(bpg:update-now) ")))
-           (vla-put-helpstring it "Cek dan terapkan update terbaru THOMAS-CAD dari GitHub")
-           (setq it (vla-addmenuitem pop (vla-get-count pop)
-                      "Tentang THOMAS-CAD" (strcat esc "(bpg:about) ")))
-           (vla-put-helpstring it "Info versi THOMAS-CAD")))
+           (bpg:add-sub pop "Quantity Surveyor"
+             '(("Take-Off Panjang & Pipa (TC_QSLEN)" "TC_QSLEN" "Rekap panjang per layer + waste + luas dinding")
+               ("Take-Off Luas & Keliling (TC_QSAREA)" "TC_QSAREA" "Rekap luas polyline tertutup per layer + label")
+               ("Hitung Blok & Komponen (TC_QSBLK)" "TC_QSBLK" "Hitung dynamic block & blok reguler ke BOQ")
+               ("Rekap Layer Lengkap BOQ (TC_QSLAY)" "TC_QSLAY" "Rekap objek, blok, panjang, dan luas tiap layer")
+               nil
+               ("Beton, Besi & Bekisting SNI (TC_QSCONC)" "TC_QSCONC" "Hitung m3 beton, semen, pasir, split, besi, plywood")
+               ("Galian & Timbunan Cut/Fill (TC_QSEARTH)" "TC_QSEARTH" "Average end area + swell factor + ritase truck")
+               nil
+               ("Nomor Urut & Bubble Tag (TC_QSNUM)" "TC_QSNUM" "Buat nomor urut otomatis dengan lingkaran tag")))
+           (bpg:add-sub pop "Engineer - Struktur"
+             '(("Balok Beton SNI 2847 (TC_STBEAM)" "TC_STBEAM" "Desain lentur, geser, tulangan & gambar penampang balok")
+               ("Kolom Beton SNI 2847 (TC_STCOL)" "TC_STCOL" "Cek aksial phiPn, rasio baja 1-8% & gambar kolom")
+               ("Pelat Lantai SNI (TC_STSLAB)" "TC_STSLAB" "Cek 1/2 arah, tebal min, Mu & jarak tulangan")
+               ("Pondasi Telapak / Footing (TC_STFOOT)" "TC_STFOOT" "Ukuran footing, tegangan tanah, pons & tulangan")
+               nil
+               ("Berat Baja Profil & Rebar (TC_STSTEEL)" "TC_STSTEEL" "WF, H-Beam, UNP, Siku, Hollow & Rebar D8-D32")
+               ("Generator Grid As + Bubble (TC_STGRID)" "TC_STGRID" "Gambar grid as X-Y otomatis lengkap bubble 1,2,3 / A,B,C")))
+           (bpg:add-sub pop "Engineer - Arsitek"
+             '(("Kalkulator & Gambar Tangga (TC_ARSTAIR)" "TC_ARSTAIR" "Hitung optrede/antrede, cek Blondel & gambar potongan")
+               ("Room Schedule & Luas (TC_ARROOM)" "TC_ARROOM" "Label nama & luas ruang otomatis + tabel schedule")
+               ("Generator Dinding Double-Line (TC_ARWALL)" "TC_ARWALL" "Offset centerline jadi dinding double-line + tutup ujung")
+               nil
+               ("Cat, Keramik, Bata & Plafon (TC_ARMAT)" "TC_ARMAT" "Estimasi liter cat, dus keramik, bata, semen, gypsum")
+               ("Kalkulator KDB, KLB & KDH (TC_ARKDB)" "TC_ARKDB" "Cek kepatuhan koefisien tata ruang")
+               ("Notasi Level / Elevasi (TC_ARELEV)" "TC_ARELEV" "Klik titik untuk simbol & angka elevasi otomatis")))
+           (bpg:add-sub pop "Engineer - MEP"
+             '(("HVAC Duct Calculator ASHRAE (TC_MEPDUCT)" "TC_MEPDUCT" "Equal Friction, Huebscher, BJLS SMACNA & auto-draw duct")
+               ("Cooling Load Calculator (TC_MEPCOOL)" "TC_MEPCOOL" "Hitung BTU/h, kW, TR, PK & estimasi CFM/L-s")
+               ("Pipe Sizing Hazen-Williams (TC_MEPPIPE)" "TC_MEPPIPE" "Ukuran DN pipa, kecepatan & headloss air bersih/chiller")
+               nil
+               ("Kabel, MCB & Voltage Drop PUIL (TC_MEPELEC)" "TC_MEPELEC" "Ukuran kabel Cu/Al, MCB/MCCB & rugi tegangan")
+               ("Panel Schedule & Balancing R-S-T (TC_MEPPANEL)" "TC_MEPPANEL" "Hitung arus fasa R-S-T, unbalance % & MCCB utama")
+               ("Lighting Lumen + Auto-Array (TC_MEPLUX)" "TC_MEPLUX" "Hitung jumlah lampu SNI 6197 & gambar grid otomatis")
+               nil
+               ("Auto-Label Pipa & Duct (TC_MEPTAG)" "TC_MEPTAG" "Tempel label ukuran & panjang segmen otomatis")))
+           (vla-addseparator pop (vla-get-count pop))
+           (bpg:add-cmd pop "Cek Update Sekarang" "(bpg:update-now)"
+             "Cek dan terapkan update terbaru THOMAS-CAD dari GitHub")
+           (bpg:add-cmd pop "Tentang THOMAS-CAD" "(bpg:about)"
+             "Info versi THOMAS-CAD")))
        (vlax-for bm (vla-get-menubar acad)
          (if (= (strcase (vla-get-name bm)) "THOMAS-CAD")
            (setq onbar t)))
        (if (not onbar)
          (vla-insertinmenubar pop (vla-get-count (vla-get-menubar acad)))))))
 
+(vl-catch-all-apply 'bpg:loadmodules)
 (vl-catch-all-apply 'bpg:menu-init)
 (vl-catch-all-apply 'bpg:autoupdate)
 
-(princ "\n[THOMAS-CAD] Batch Plot Gabung dimuat. Ketik TOM atau pilih menu THOMAS-CAD.")
+(princ "\n[THOMAS-CAD v2.0] QS + Struktur + Arsitek + MEP + TOM dimuat. Lihat menu THOMAS-CAD.")
 (princ)

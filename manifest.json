@@ -1,14 +1,34 @@
 {
-    "version":  "1.0.1",
+    "version":  "2.0.0",
     "baseUrl":  "https://raw.githubusercontent.com/thomassurya00-hub/THOMAS-CAD/main/THOMAS-CAD.bundle",
     "files":  [
                   {
                       "path":  "PackageContents.xml",
-                      "sha256":  "16c311922063e2e617c971cae779fab0e29db5b5864f6596dabd0046fd7516e4"
+                      "sha256":  "e1c804f40fffb8317d6df53cd82fd4088c14bcafe8b94a03cd180045d26ff041"
                   },
                   {
                       "path":  "Contents/BPG.lsp",
-                      "sha256":  "413ad1c37c660eefc6fabb8203b71d688fb490122f7ac70853d661c20fcc1371"
+                      "sha256":  "b9bdf17b780024bb489fa12fd8ad00db0b2e28731ee2b345b1d6df78e44917ed"
+                  },
+                  {
+                      "path":  "Contents/TCAD_Util.lsp",
+                      "sha256":  "d829684ab70bec3f4756477be2eb8641350ca1584cb583bd3fd455a9abdee266"
+                  },
+                  {
+                      "path":  "Contents/TCAD_QS.lsp",
+                      "sha256":  "1584f9b11bf9ab2972f2e6cfb9e59f4fb1e20cbc599b9258d16b804f221cb2a6"
+                  },
+                  {
+                      "path":  "Contents/TCAD_STR.lsp",
+                      "sha256":  "db57f76139cc3f068aecfb9fa51d778385a38ec6d0b2d562abb823fd7f0f37a3"
+                  },
+                  {
+                      "path":  "Contents/TCAD_ARC.lsp",
+                      "sha256":  "bdcaf97f26127fb18a46820d85a71d8fcbb6352b19690063fc1b1b0c73baa202"
+                  },
+                  {
+                      "path":  "Contents/TCAD_MEP.lsp",
+                      "sha256":  "4905bb9d3cd7ace7d77bb3b5fb8a4a80d8a0e429cd0e7af7d988360ef3d7f591"
                   },
                   {
                       "path":  "Contents/updater.ps1",
