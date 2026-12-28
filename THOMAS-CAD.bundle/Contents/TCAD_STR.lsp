@@ -540,4 +540,184 @@
             (princ (strcat "\n[THOMAS-CAD] Grid " (itoa (length xs)) "x" (itoa (length ys)) " berhasil dibuat.")))))))
   (princ))
 
+;;; ---------- 7. Pondasi Tiang Pancang / Bore Pile & Pile Cap ----
+(defun c:TC_STPILE ( / *error* P M qAll diaMm spMult hCap doDraw uIdx
+                       nReq nx ny nTot spM edgeM eff pMax status capB capL volCap
+                       fac pt x0 y0 ix iy px py rad lines rows fn id act)
+  (defun *error* (msg)
+    (if (not (wcmatch (strcase (if msg msg "")) "*CANCEL*,*QUIT*,*EXIT*"))
+      (princ (strcat "\nTC_STPILE error: " msg)))
+    (princ))
+
+  (setq P 1800.0 M 120.0 qAll 550.0 diaMm 400.0 spMult 3.0 hCap 0.80 doDraw "1" uIdx (tc:unit-guess))
+  (setq fn
+    (tc:dcl-write
+      '("tc_stpile : dialog { label = \"[THOMAS-CAD STR] Pondasi Tiang (Bore Pile / Pancang) & Pile Cap\";"
+        " : edit_box { key = \"p\"; label = \"Beban Aksial Kolom P (kN)\"; edit_width = 10; }"
+        " : edit_box { key = \"m\"; label = \"Momen Kerja M (kNm)\"; edit_width = 10; }"
+        " : edit_box { key = \"qa\"; label = \"Daya Dukung Izin 1 Tiang Qall (kN)\"; edit_width = 10; }"
+        " : edit_box { key = \"dia\"; label = \"Diameter / Sisi Tiang (mm)\"; edit_width = 10; }"
+        " : edit_box { key = \"sp\"; label = \"Jarak Tiang (x Diameter, mis. 2.5 - 3.0)\"; edit_width = 10; }"
+        " : edit_box { key = \"hc\"; label = \"Tebal Pile Cap (m)\"; edit_width = 10; }"
+        " : popup_list { key = \"unit\"; label = \"Satuan Gambar CAD\"; }"
+        " : toggle { key = \"draw\"; label = \"Gambar denah pile cap & tiang di CAD\"; }"
+        " ok_cancel; }")))
+  (setq id (load_dialog fn))
+  (if (and (> id 0) (new_dialog "tc_stpile" id))
+    (progn
+      (tc:dcl-fill "unit" '("Millimeter (mm)" "Centimeter (cm)" "Meter (m)"))
+      (set_tile "p" (tc:fmt P 0)) (set_tile "m" (tc:fmt M 1))
+      (set_tile "qa" (tc:fmt qAll 0)) (set_tile "dia" (tc:fmt diaMm 0))
+      (set_tile "sp" (tc:fmt spMult 1)) (set_tile "hc" (tc:fmt hCap 2))
+      (set_tile "unit" (itoa uIdx)) (set_tile "draw" doDraw)
+      (action_tile "accept"
+        "(setq P (max 50.0 (tc:num (get_tile \"p\") 1800.0)) M (max 0.0 (tc:num (get_tile \"m\") 0.0)) qAll (max 50.0 (tc:num (get_tile \"qa\") 550.0)) diaMm (max 200.0 (tc:num (get_tile \"dia\") 400.0)) spMult (max 2.0 (tc:num (get_tile \"sp\") 3.0)) hCap (max 0.4 (tc:num (get_tile \"hc\") 0.8)) uIdx (atoi (get_tile \"unit\")) doDraw (get_tile \"draw\"))(done_dialog 1)")
+      (action_tile "cancel" "(done_dialog 0)")
+      (setq act (start_dialog))))
+  (tc:dcl-cleanup id fn)
+
+  (if (= act 1)
+    (progn
+      ;; Estimasi +10% berat sendiri pile cap
+      (setq nReq (max 1 (tc:ceil (/ (* P 1.10) qAll)))
+            nx (cond ((= nReq 1) 1) ((= nReq 2) 2) ((<= nReq 4) 2) ((<= nReq 6) 3) (t (tc:ceil (sqrt nReq))))
+            ny (tc:ceil (/ (float nReq) nx))
+            nTot (* nx ny)
+            spM (* (/ diaMm 1000.0) spMult)
+            edgeM (* (/ diaMm 1000.0) 1.5)
+            capL (+ (* (1- nx) spM) (* 2.0 edgeM))
+            capB (+ (* (1- ny) spM) (* 2.0 edgeM))
+            ;; Efisiensi kelompok Converse-Labarre
+            eff (if (> nTot 1)
+                  (- 1.0 (* (/ (atan (/ (/ diaMm 1000.0) spM)) (/ (tc:pi) 2.0))
+                            (/ (+ (* (1- nx) ny) (* (1- ny) nx)) (* (float nTot)))))
+                  1.0)
+            pMax (+ (/ (* P 1.10) nTot)
+                    (if (and (> M 0.0) (> nx 1))
+                      (/ M (* (1- nx) spM 0.5 ny))
+                      0.0))
+            status (if (<= pMax (* qAll eff)) "AMAN (Pmax <= Qall x Efisiensi)" "TAMBAH TIANG / PERBESAR Qall!")
+            volCap (* capL capB hCap))
+      (setq lines
+        (list (strcat "P = " (tc:fmt P 0) " kN  |  M = " (tc:fmt M 1) " kNm  |  Tiang D" (tc:fmt diaMm 0) " mm (Qall = " (tc:fmt qAll 0) " kN)")
+              "----------------------------------------------------------------"
+              (strcat "KONFIGURASI TIANG   : " (itoa nx) " x " (itoa ny) " = " (itoa nTot) " tiang  (Jarak as " (tc:fmt spM 2) " m)")
+              (strcat "DIMENSI PILE CAP    : " (tc:fmt capL 2) " x " (tc:fmt capB 2) " x " (tc:fmt hCap 2) " m  (" (tc:fmt volCap 2) " m3)")
+              (strcat "Efisiensi Kelompok  : " (tc:fmt (* eff 100.0) 1) "%  (Qeff/tiang = " (tc:fmt (* qAll eff) 0) " kN)")
+              (strcat "Beban Max 1 Tiang   : " (tc:fmt pMax 1) " kN  ->  " status)))
+      (setq rows
+        (list (list "Jumlah & Susunan Tiang" (strcat (itoa nx) " x " (itoa ny) " = " (itoa nTot)) "tiang")
+              (list "Jarak As Tiang" (tc:fmt spM 2) "m")
+              (list "Dimensi Pile Cap" (strcat (tc:fmt capL 2) " x " (tc:fmt capB 2) " x " (tc:fmt hCap 2)) "m")
+              (list "Volume Beton Pile Cap" (tc:fmt volCap 2) "m3")
+              (list "Efisiensi Kelompok" (tc:fmt (* eff 100.0) 1) "%")
+              (list "Pmax Tiang vs Qall*eff" (strcat (tc:fmt pMax 1) " / " (tc:fmt (* qAll eff) 0)) "kN")
+              (list "Status" status "-")))
+      (if (= doDraw "1")
+        (if (setq pt (getpoint "\nKlik sudut kiri-bawah denah pile cap: "))
+          (progn
+            (setq fac (/ 1.0 (tc:unit-factor uIdx))
+                  x0 (car pt) y0 (cadr pt)
+                  rad (* 0.5 (/ diaMm 1000.0) fac)
+                  ix 0)
+            (tc:ensure-layer "TCAD_STR_BETON" 7)
+            (tc:ensure-layer "TCAD_STR_PILE" 1)
+            (tc:ensure-layer "TCAD_STR_TEXT" 2)
+            (tc:add-lwpoly
+              (list (list x0 y0) (list (+ x0 (* capL fac)) y0)
+                    (list (+ x0 (* capL fac)) (+ y0 (* capB fac))) (list x0 (+ y0 (* capB fac))))
+              t "TCAD_STR_BETON")
+            (repeat nx
+              (setq iy 0)
+              (repeat ny
+                (setq px (+ x0 (* (+ edgeM (* ix spM)) fac))
+                      py (+ y0 (* (+ edgeM (* iy spM)) fac)))
+                (tc:add-circle (list px py) rad "TCAD_STR_PILE")
+                (setq iy (1+ iy)))
+              (setq ix (1+ ix)))
+            (tc:add-text (list (+ x0 (* 0.5 capL fac)) (- y0 (* 0.35 fac)))
+              (strcat "PILE CAP " (tc:fmt capL 2) "x" (tc:fmt capB 2) "x" (tc:fmt hCap 2) "m (" (itoa nTot) "xD" (tc:fmt diaMm 0) ")")
+              (* 0.18 fac) "C" "TCAD_STR_TEXT"))))
+      (tc:show-report "STR - Pondasi Tiang & Pile Cap" lines '("Parameter" "Hasil" "Satuan") rows "STR_PileCap")))
+  (princ))
+
+;;; ---------- 8. Dinding Penahan Tanah (Retaining Wall Rankine) --
+(defun c:TC_STRET ( / *error* H gam phi qSur muqa bBase tBase tStem toeL
+                      phiRad ka pa pw hTot wStem wBase wSoil wTot
+                      mRes mOvt sfOvt sfSld qMax stOvt stSld stQa
+                      lines rows fn id act)
+  (defun *error* (msg)
+    (if (not (wcmatch (strcase (if msg msg "")) "*CANCEL*,*QUIT*,*EXIT*"))
+      (princ (strcat "\nTC_STRET error: " msg)))
+    (princ))
+
+  (setq H 3.5 gam 18.0 phi 30.0 qSur 10.0 muqa 150.0)
+  (setq fn
+    (tc:dcl-write
+      '("tc_stret : dialog { label = \"[THOMAS-CAD STR] Dinding Penahan Tanah Cantilever (Rankine)\";"
+        " : edit_box { key = \"h\"; label = \"Tinggi Dinding Total H (m)\"; edit_width = 10; }"
+        " : edit_box { key = \"gam\"; label = \"Berat Jenis Tanah (kN/m3)\"; edit_width = 10; }"
+        " : edit_box { key = \"phi\"; label = \"Sudut Geser Tanah phi (deg)\"; edit_width = 10; }"
+        " : edit_box { key = \"q\"; label = \"Beban Merata Atas q (kN/m2)\"; edit_width = 10; }"
+        " : edit_box { key = \"qa\"; label = \"Daya Dukung Tanah qa (kN/m2)\"; edit_width = 10; }"
+        " ok_cancel; }")))
+  (setq id (load_dialog fn))
+  (if (and (> id 0) (new_dialog "tc_stret" id))
+    (progn
+      (set_tile "h" (tc:fmt H 2)) (set_tile "gam" (tc:fmt gam 1))
+      (set_tile "phi" (tc:fmt phi 1)) (set_tile "q" (tc:fmt qSur 1))
+      (set_tile "qa" (tc:fmt muqa 0))
+      (action_tile "accept"
+        "(setq H (max 1.0 (tc:num (get_tile \"h\") 3.5)) gam (max 12.0 (tc:num (get_tile \"gam\") 18.0)) phi (tc:clamp (tc:num (get_tile \"phi\") 30.0) 15.0 45.0) qSur (max 0.0 (tc:num (get_tile \"q\") 10.0)) muqa (max 30.0 (tc:num (get_tile \"qa\") 150.0)))(done_dialog 1)")
+      (action_tile "cancel" "(done_dialog 0)")
+      (setq act (start_dialog))))
+  (tc:dcl-cleanup id fn)
+
+  (if (= act 1)
+    (progn
+      (setq phiRad (* (/ phi 180.0) (tc:pi))
+            ka (/ (- 1.0 (sin phiRad)) (+ 1.0 (sin phiRad)))
+            ;; Proporsi awal kantilever standar: B ~ 0.65 H
+            bBase (* 0.1 (tc:ceil (* 0.65 H 10.0)))
+            tBase (max 0.30 (* 0.05 (tc:ceil (* 0.10 H 20.0))))
+            tStem (max 0.25 (* 0.05 (tc:ceil (* 0.09 H 20.0))))
+            toeL  (* 0.30 bBase)
+            pa (* 0.5 gam H H ka)
+            pw (* qSur H ka)
+            hTot (+ pa pw)
+            mOvt (+ (* pa (/ H 3.0)) (* pw (/ H 2.0)))
+            ;; Gaya penahan per 1m panjang
+            wStem (* tStem (- H tBase) 24.0)
+            wBase (* bBase tBase 24.0)
+            wSoil (* (- bBase toeL tStem) (- H tBase) gam)
+            wTot  (+ wStem wBase wSoil)
+            mRes  (+ (* wStem (+ toeL (* 0.5 tStem)))
+                     (* wBase (* 0.5 bBase))
+                     (* wSoil (- bBase (* 0.5 (- bBase toeL tStem)))))
+            sfOvt (/ mRes mOvt)
+            sfSld (/ (* wTot (tc:tan (* 0.67 phiRad))) hTot)
+            qMax  (* (/ wTot bBase) 1.35)
+            stOvt (if (>= sfOvt 2.0) "AMAN (>= 2.0)" "PERLEBAR BASE SLAB!")
+            stSld (if (>= sfSld 1.5) "AMAN (>= 1.5)" "PERLU SHEAR KEY!")
+            stQa  (if (<= qMax muqa) "AMAN (<= qa)" "MELEBIHI qa!"))
+      (setq lines
+        (list (strcat "Retaining Wall H = " (tc:fmt H 2) " m  |  Ka (Rankine) = " (tc:fmt ka 3))
+              "----------------------------------------------------------------"
+              (strcat "Rekomendasi Dimensi   : Base B = " (tc:fmt bBase 2) " m | Tebal Base = " (tc:fmt tBase 2) " m | Stem = " (tc:fmt tStem 2) " m")
+              (strcat "Gaya Dorong Aktif Tot : " (tc:fmt hTot 1) " kN/m  (M_guling = " (tc:fmt mOvt 1) " kNm/m)")
+              (strcat "Berat Total Penahan   : " (tc:fmt wTot 1) " kN/m  (M_tahan  = " (tc:fmt mRes 1) " kNm/m)")
+              "----------------------------------------------------------------"
+              (strcat "SF GULING (Overturn)  : " (tc:fmt sfOvt 2) "  ->  " stOvt)
+              (strcat "SF GESER  (Sliding)   : " (tc:fmt sfSld 2) "  ->  " stSld)
+              (strcat "TEGANGAN TANAH q_max  : " (tc:fmt qMax 1) " kN/m2  (qa = " (tc:fmt muqa 0) ")  ->  " stQa)))
+      (setq rows
+        (list (list "Dimensi Base x Stem" (strcat (tc:fmt bBase 2) "m x " (tc:fmt tStem 2) "m") "-")
+              (list "Koefisien Aktif (Ka)" (tc:fmt ka 3) "-")
+              (list "Gaya Dorong Aktif" (tc:fmt hTot 1) "kN/m")
+              (list "SF Guling (>= 2.0)" (tc:fmt sfOvt 2) stOvt)
+              (list "SF Geser (>= 1.5)" (tc:fmt sfSld 2) stSld)
+              (list "Tegangan Tanah q_max" (tc:fmt qMax 1) stQa)))
+      (tc:show-report "STR - Retaining Wall (Rankine)" lines '("Parameter" "Nilai" "Status / Satuan") rows "STR_RetainingWall")))
+  (princ))
+
 (princ)

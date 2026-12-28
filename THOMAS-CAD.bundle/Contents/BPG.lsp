@@ -1081,21 +1081,47 @@
   (princ "\n[THOMAS-CAD] Mengecek update di background...")
   (princ))
 
-;;; ---------- module loader (v3.0: UI, BBS, QS, STR, ARC, MEP) ---
+;;; ---------- module loader (v4.0: UI, BBS, QS+RAB, STR, ARC, MEP)
 (defun bpg:loadmodules ( / d mod)
   (if (setq d (bpg:plugindir))
-    (foreach fn '("TCAD_Util.lsp" "TCAD_UI.lsp" "TCAD_BBS.lsp" "TCAD_QS.lsp" "TCAD_STR.lsp" "TCAD_ARC.lsp" "TCAD_MEP.lsp")
+    (foreach fn '("TCAD_Util.lsp" "TCAD_UI.lsp" "TCAD_BBS.lsp" "TCAD_QS.lsp" "TCAD_QSRAB.lsp" "TCAD_STR.lsp" "TCAD_ARC.lsp" "TCAD_MEP.lsp" "TCAD_MEP2.lsp")
       (if (setq mod (findfile (strcat d "\\" fn)))
         (vl-catch-all-apply 'load (list mod))))))
 
-;;; ---------- auto-load native Ribbon Tab (THOMAS-CAD.cuix) ------
-(defun bpg:cuix-init ( / d cuix)
+;;; ---------- auto-load native Docked Toolbar + Ribbon Tab ------
+(defun bpg:cuix-init ( / acad mgs mg d cuix justLoaded tbs tb ws)
   (vl-catch-all-apply
     '(lambda ()
-       (if (and (not (menugroup "THOMAS_CAD"))
+       (setq acad (vlax-get-acad-object)
+             mgs  (vla-get-menugroups acad)
+             mg   (vl-catch-all-apply 'vla-item (list mgs "THOMAS_CAD"))
+             justLoaded nil)
+       ;; Jika CUIX versi lama belum punya ToolbarRoot, unload dulu agar reload v4.0
+       (if (and mg (not (vl-catch-all-error-p mg)))
+         (if (= 0 (vla-get-count (vla-get-toolbars mg)))
+           (progn
+             (vl-catch-all-apply 'vla-unload (list mg))
+             (setq mg nil)))
+         (setq mg nil))
+       (if (and (not mg)
                 (setq d (bpg:plugindir))
                 (setq cuix (findfile (strcat d "\\THOMAS-CAD.cuix"))))
-         (vl-catch-all-apply 'vla-load (list (vla-get-menugroups (vlax-get-acad-object)) cuix))))))
+         (progn
+           (setq mg (vl-catch-all-apply 'vla-load (list mgs cuix)))
+           (if (and mg (not (vl-catch-all-error-p mg)))
+             (setq justLoaded t))))
+       (if (and mg (not (vl-catch-all-error-p mg)))
+         (progn
+           (setq tbs (vla-get-toolbars mg))
+           (vlax-for tb tbs
+             (vl-catch-all-apply 'vla-put-visible (list tb :vlax-true))
+             (vl-catch-all-apply 'vla-dock (list tb 0)))))
+       ;; Refresh workspace saat pertama kali muat agar Ribbon Tab THOMAS-CAD langsung tampil
+       (if (and justLoaded
+                (setq ws (getvar "WSCURRENT"))
+                (/= ws "")
+                (= 0 (getvar "CMDACTIVE")))
+         (vl-catch-all-apply 'command (list "_.WSCURRENT" ws))))))
 
 (defun bpg:add-cmd (pop label cmd help / it)
   (setq it (vla-addmenuitem pop (vla-get-count pop)
@@ -1128,8 +1154,8 @@
        (vlax-for m menus
          (if (= (strcase (vla-get-name m)) "THOMAS-CAD")
            (setq pop m)))
-       ;; rebuild bila menu lama (v1.0/v2.0/v2.1)
-       (if (and pop (< (vla-get-count pop) 11))
+       ;; rebuild bila menu lama (< v4.0)
+       (if (and pop (< (vla-get-count pop) 12))
          (progn
            (vl-catch-all-apply 'vla-removefrommenubar (list pop))
            (vl-catch-all-apply 'vla-delete (list pop))
@@ -1137,34 +1163,38 @@
        (if (not pop)
          (progn
            (setq pop (vla-add menus "THOMAS-CAD"))
-           (bpg:add-cmd pop "Icon Toolbar (Floating Mech-Q Style)" "TC_BAR"
-             "Tampilkan toolbar ikon gelap THOMAS-CAD di layar")
+           (bpg:add-cmd pop "Tampilkan Toolbar & Ribbon (TC_BAR)" "TC_BAR"
+             "Aktifkan Toolbar docked & Ribbon Tab THOMAS-CAD di layar")
            (bpg:add-cmd pop "Visual Control Hub (TC_HUB)" "TC_HUB"
              "Buka dashboard tombol bergambar THOMAS-CAD")
            (bpg:add-cmd pop "Pipe & Fittings Utility (TC_PIPEFIT)" "TC_PIPEFIT"
-             "Library 10 gambar fitting pipa OD/ID + auto-draw ala Mech-Q")
+             "Library 10 gambar fitting pipa OD/ID + auto-draw")
            (bpg:add-cmd pop "Insert Block & Symbols (TC_SYMBOLS)" "TC_SYMBOLS"
              "Library 10 block simbol teknik: Utara, Potongan, Diffuser, Sprinkler, FD, Valve, Balloon")
            (bpg:add-cmd pop "Batch Plot Gabung (TOM)" "TOM"
              "Gabung semua frame di Model jadi 1 PDF (perintah: TOM)")
            (vla-addseparator pop (vla-get-count pop))
            (bpg:add-sub pop "Quantity Surveyor"
-             '(("Take-Off Panjang & Pipa (TC_QSLEN)" "TC_QSLEN" "Rekap panjang per layer + waste + luas dinding")
+             '(("Analisa Harga Satuan AHS SNI (TC_QSAHS)" "TC_QSAHS" "AHSP SNI/PUPR: Upah, Bahan, Koefisien & Profit")
+               ("Generator BOQ, BOM & RAB (TC_QSRAB)" "TC_QSRAB" "Buat tabel BOQ/RAB multi-divisi + PPN 11% + ambil volume CAD")
+               ("Komposisi Beton SNI 7394 + Ritase (TC_MIXDESIGN)" "TC_MIXDESIGN" "K-100 s.d. K-500: semen, pasir, split, air, admixture, truk & kawat bendrat")
+               ("Bar Bending Schedule / BBS (TC_BBS)" "TC_BBS" "Rekap tekukan besi BS 8666/SNI + preview bentuk & tabel CAD/CSV")
+               nil
+               ("Take-Off Panjang & Pipa (TC_QSLEN)" "TC_QSLEN" "Rekap panjang per layer + waste + luas dinding")
                ("Take-Off Luas & Keliling (TC_QSAREA)" "TC_QSAREA" "Rekap luas polyline tertutup per layer + label")
                ("Hitung Blok & Komponen (TC_QSBLK)" "TC_QSBLK" "Hitung dynamic block & blok reguler ke BOQ")
                ("Rekap Layer Lengkap BOQ (TC_QSLAY)" "TC_QSLAY" "Rekap objek, blok, panjang, dan luas tiap layer")
                nil
-               ("Beton, Besi & Bekisting SNI (TC_QSCONC)" "TC_QSCONC" "Hitung m3 beton, semen, pasir, split, besi, plywood")
-               ("Komposisi Beton SNI 7394 + Ritase (TC_MIXDESIGN)" "TC_MIXDESIGN" "K-100 s.d. K-500: semen, pasir, split, air, admixture, truk & kawat bendrat")
-               ("Bar Bending Schedule / BBS (TC_BBS)" "TC_BBS" "Rekap tekukan besi BS 8666/SNI + preview bentuk & tabel CAD/CSV")
+               ("Beton, Besi & Bekisting Dimensi (TC_QSCONC)" "TC_QSCONC" "Hitung m3 beton, semen, pasir, split, besi, plywood dari PxLxT")
                ("Galian & Timbunan Cut/Fill (TC_QSEARTH)" "TC_QSEARTH" "Average end area + swell factor + ritase truck")
-               nil
                ("Nomor Urut & Bubble Tag (TC_QSNUM)" "TC_QSNUM" "Buat nomor urut otomatis dengan lingkaran tag")))
            (bpg:add-sub pop "Engineer - Struktur"
              '(("Balok Beton SNI 2847 (TC_STBEAM)" "TC_STBEAM" "Desain lentur, geser, tulangan & gambar penampang balok")
                ("Kolom Beton SNI 2847 (TC_STCOL)" "TC_STCOL" "Cek aksial phiPn, rasio baja 1-8% & gambar kolom")
                ("Pelat Lantai SNI (TC_STSLAB)" "TC_STSLAB" "Cek 1/2 arah, tebal min, Mu & jarak tulangan")
                ("Pondasi Telapak / Footing (TC_STFOOT)" "TC_STFOOT" "Ukuran footing, tegangan tanah, pons & tulangan")
+               ("Bore Pile / Tiang Pancang & Cap (TC_STPILE)" "TC_STPILE" "Jumlah tiang, efisiensi kelompok, pile cap & gambar denah")
+               ("Dinding Penahan Tanah (TC_STRET)" "TC_STRET" "Retaining wall Rankine: cek guling, geser & tegangan tanah")
                nil
                ("Berat Baja Profil & Rebar (TC_STSTEEL)" "TC_STSTEEL" "WF, H-Beam, UNP, Siku, Hollow & Rebar D8-D32")
                ("Bar Bending Schedule / BBS (TC_BBS)" "TC_BBS" "Rekap tekukan besi BS 8666/SNI + preview bentuk & tabel CAD/CSV")
@@ -1177,16 +1207,22 @@
                nil
                ("Cat, Keramik, Bata & Plafon (TC_ARMAT)" "TC_ARMAT" "Estimasi liter cat, dus keramik, bata, semen, gypsum")
                ("Kalkulator KDB, KLB & KDH (TC_ARKDB)" "TC_ARKDB" "Cek kepatuhan koefisien tata ruang")
+               ("Ramp Disabilitas, Parkir & Saniter (TC_AROPEN)" "TC_AROPEN" "Panjang ramp 1:12 + bordes, SRP parkir, kloset/urinal SNI")
                ("Notasi Level / Elevasi (TC_ARELEV)" "TC_ARELEV" "Klik titik untuk simbol & angka elevasi otomatis")))
            (bpg:add-sub pop "Engineer - MEP"
-             '(("HVAC Duct Calculator ASHRAE (TC_MEPDUCT)" "TC_MEPDUCT" "Equal Friction, Huebscher, BJLS SMACNA & auto-draw duct")
+             '(("Auto-Route Ducting + Support (TC_MEPDROUTE)" "TC_MEPDROUTE" "Gambar route duct + hanger/support otomatis jarak SMACNA + BOM")
+               ("HVAC Duct Calculator ASHRAE (TC_MEPDUCT)" "TC_MEPDUCT" "Equal Friction, Huebscher, BJLS SMACNA & auto-draw duct")
                ("Cooling Load Calculator (TC_MEPCOOL)" "TC_MEPCOOL" "Hitung BTU/h, kW, TR, PK & estimasi CFM/L-s")
+               nil
+               ("Pipe & Fittings Library (TC_PIPEFIT)" "TC_PIPEFIT" "10 gambar fitting pipa OD/ID + auto-draw Single/Double line")
                ("Pipe Sizing Hazen-Williams (TC_MEPPIPE)" "TC_MEPPIPE" "Ukuran DN pipa, kecepatan & headloss air bersih/chiller")
+               ("Plumbing, Tangki, Pompa & STP (TC_MEPPLUMB)" "TC_MEPPLUMB" "WSFU/DFU, Hunter, GWT, Roof Tank, Pompa, STP & Air Hujan")
+               ("Proteksi Kebakaran NFPA/SNI (TC_MEPFIRE)" "TC_MEPFIRE" "Sprinkler grid, Fire Pump, Reservoir, Hydrant & APAR")
                nil
                ("Kabel, MCB & Voltage Drop PUIL (TC_MEPELEC)" "TC_MEPELEC" "Ukuran kabel Cu/Al, MCB/MCCB & rugi tegangan")
+               ("Trafo, Genset, CapBank & Petir (TC_MEPPWR)" "TC_MEPPWR" "Sizing Trafo, Genset+Solar, kVAR, Short-Circuit Isc & Petir")
                ("Panel Schedule & Balancing R-S-T (TC_MEPPANEL)" "TC_MEPPANEL" "Hitung arus fasa R-S-T, unbalance % & MCCB utama")
                ("Lighting Lumen + Auto-Array (TC_MEPLUX)" "TC_MEPLUX" "Hitung jumlah lampu SNI 6197 & gambar grid otomatis")
-               nil
                ("Auto-Label Pipa & Duct (TC_MEPTAG)" "TC_MEPTAG" "Tempel label ukuran & panjang segmen otomatis")))
            (vla-addseparator pop (vla-get-count pop))
            (bpg:add-cmd pop "Cek Update Sekarang" "(bpg:update-now)"
@@ -1204,5 +1240,5 @@
 (vl-catch-all-apply 'bpg:menu-init)
 (vl-catch-all-apply 'bpg:autoupdate)
 
-(princ "\n[THOMAS-CAD v3.0] Ribbon Tab + BBS + Mix Design SNI + Symbols + Visual UI + TOM dimuat.")
+(princ "\n[THOMAS-CAD v4.0] Toolbar + Ribbon + AHS/RAB + BBS + Auto-Route Duct + Plumbing/Fire/Power + TOM dimuat.")
 (princ)

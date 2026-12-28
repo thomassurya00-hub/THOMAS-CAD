@@ -1,9 +1,9 @@
 ﻿<?xml version="1.0" encoding="utf-8"?>
-<ApplicationPackage SchemaVersion="1.0" AutodeskProduct="AutoCAD" ProductType="Application" Name="THOMAS-CAD" Description="THOMAS-CAD - Batch Plot Gabung (BPG): semua frame di Model menjadi 1 PDF multi-halaman" AppVersion="3.0.0" FriendlyVersion="3.0.0" Author="Thomas Surya" ProductCode="{3D3F2BFE-CDBD-430F-A80E-6D4E17F55E7D}" UpgradeCode="{A95B0A01-1CD3-4768-926E-14FDA165623C}">
+<ApplicationPackage SchemaVersion="1.0" AutodeskProduct="AutoCAD" ProductType="Application" Name="THOMAS-CAD" Description="THOMAS-CAD - Batch Plot Gabung (BPG): semua frame di Model menjadi 1 PDF multi-halaman" AppVersion="4.0.0" FriendlyVersion="4.0.0" Author="Thomas Surya" ProductCode="{3D3F2BFE-CDBD-430F-A80E-6D4E17F55E7D}" UpgradeCode="{A95B0A01-1CD3-4768-926E-14FDA165623C}">
   <CompanyDetails Name="Thomas Surya" />
   <Components Description="THOMAS-CAD AutoLISP (AutoCAD 2018-2026 Win64)">
     <RuntimeRequirements OS="Win64" Platform="AutoCAD*" SeriesMin="R22.0" SeriesMax="R25.1" />
-    <ComponentEntry AppName="THOMAS-CAD" Version="3.0.0" ModuleName="./Contents/BPG.lsp" AppDescription="Batch Plot Gabung: semua frame di Model ke 1 PDF multi-halaman" PerDocument="True" LoadOnAutoCADStartup="True">
+    <ComponentEntry AppName="THOMAS-CAD" Version="4.0.0" ModuleName="./Contents/BPG.lsp" AppDescription="Batch Plot Gabung: semua frame di Model ke 1 PDF multi-halaman" PerDocument="True" LoadOnAutoCADStartup="True">
       <Commands GroupName="THOMAS_CAD">
         <Command Local="TOM" Global="TOM" />
         <Command Local="TC_HUB" Global="TC_HUB" />
@@ -19,10 +19,14 @@
         <Command Local="TC_QSCONC" Global="TC_QSCONC" />
         <Command Local="TC_QSEARTH" Global="TC_QSEARTH" />
         <Command Local="TC_QSNUM" Global="TC_QSNUM" />
+        <Command Local="TC_QSAHS" Global="TC_QSAHS" />
+        <Command Local="TC_QSRAB" Global="TC_QSRAB" />
         <Command Local="TC_STBEAM" Global="TC_STBEAM" />
         <Command Local="TC_STCOL" Global="TC_STCOL" />
         <Command Local="TC_STSLAB" Global="TC_STSLAB" />
         <Command Local="TC_STFOOT" Global="TC_STFOOT" />
+        <Command Local="TC_STPILE" Global="TC_STPILE" />
+        <Command Local="TC_STRET" Global="TC_STRET" />
         <Command Local="TC_STSTEEL" Global="TC_STSTEEL" />
         <Command Local="TC_STGRID" Global="TC_STGRID" />
         <Command Local="TC_ARSTAIR" Global="TC_ARSTAIR" />
@@ -31,15 +35,20 @@
         <Command Local="TC_ARMAT" Global="TC_ARMAT" />
         <Command Local="TC_ARKDB" Global="TC_ARKDB" />
         <Command Local="TC_ARELEV" Global="TC_ARELEV" />
+        <Command Local="TC_AROPEN" Global="TC_AROPEN" />
         <Command Local="TC_MEPDUCT" Global="TC_MEPDUCT" />
+        <Command Local="TC_MEPDROUTE" Global="TC_MEPDROUTE" />
         <Command Local="TC_MEPCOOL" Global="TC_MEPCOOL" />
         <Command Local="TC_MEPPIPE" Global="TC_MEPPIPE" />
+        <Command Local="TC_MEPPLUMB" Global="TC_MEPPLUMB" />
+        <Command Local="TC_MEPFIRE" Global="TC_MEPFIRE" />
         <Command Local="TC_MEPELEC" Global="TC_MEPELEC" />
+        <Command Local="TC_MEPPWR" Global="TC_MEPPWR" />
         <Command Local="TC_MEPPANEL" Global="TC_MEPPANEL" />
         <Command Local="TC_MEPLUX" Global="TC_MEPLUX" />
         <Command Local="TC_MEPTAG" Global="TC_MEPTAG" />
       </Commands>
     </ComponentEntry>
-    <ComponentEntry AppName="THOMAS-CAD Ribbon" Version="3.0.0" ModuleName="./Contents/THOMAS-CAD.cuix" AppDescription="THOMAS-CAD Native Ribbon Tab dengan ikon PNG 32x32 dan 16x16" LoadOnAutoCADStartup="True" />
+    <ComponentEntry AppName="THOMAS-CAD Ribbon" Version="4.0.0" ModuleName="./Contents/THOMAS-CAD.cuix" AppDescription="THOMAS-CAD Native Toolbar &amp; Ribbon Tab dengan 66 ikon PNG" LoadOnAutoCADStartup="True" />
   </Components>
 </ApplicationPackage>

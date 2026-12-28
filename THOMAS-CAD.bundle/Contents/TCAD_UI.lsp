@@ -1,6 +1,6 @@
 ;;; ---------------------------------------------------------------
 ;;; TCAD_UI.lsp - Visual Schematic Preview, Icon Hub & Pipe Fittings
-;;; Style     : Mech-Q dark CAD vector tiles (pure DCL + vector_image)
+;;; Style     : THOMAS-CAD dark CAD vector tiles (pure DCL + vector_image)
 ;;; Commands  : TC_HUB, TC_PIPEFIT, TC_BAR
 ;;; Compatible: AutoCAD 2018-2026 (Windows)
 ;;; ---------------------------------------------------------------
@@ -41,7 +41,7 @@
   (vector_image x2 y2 x1 y2 col)
   (vector_image x1 y2 x1 y1 col))
 
-;;; ---------- Gambar 10 Fitting Pipa (ala Mech-Q) ----------------
+;;; ---------- Gambar 10 Fitting Pipa -----------------------------
 ;; idx: 0 Pipe, 1 Elbow90, 2 Tee, 3 TeeRed, 4 Cap,
 ;;      5 Coupling, 6 Elbow45, 7 Reducer, 8 U-Bend, 9 Wye45
 (defun tc:draw-fit-icon (key idx sel / sz w h cx cy)
@@ -266,7 +266,7 @@
      (vector_image cx (- cy 4) (+ cx 6) 8 2)))
   (end_image))
 
-;;; ---------- 1. TC_PIPEFIT: Mech-Q Style Pipe & Fittings Utility -
+;;; ---------- 1. TC_PIPEFIT: Pipe & Fittings Utility -------------
 (defun tc:draw-pipe-fit (fitIdx matName dn od idMm mode uIdx / p1 p2 ang nx ny fac halfOD mid len)
   (setq fac (/ 0.001 (tc:unit-factor uIdx)) ; mm -> unit gambar
         halfOD (* 0.5 od fac))
@@ -465,7 +465,7 @@
         "  : column { : image_button { key = \"h6\"; width = 14; height = 4; fixed_width = true; fixed_height = true; color = 250; } : text { label = \"Tangga Arc\"; alignment = centered; } }"
         "  : column { : image_button { key = \"h7\"; width = 14; height = 4; fixed_width = true; fixed_height = true; color = 250; } : text { label = \"Kabel PUIL\"; alignment = centered; } } }"
         " : row {"
-        "  : button { key = \"bar\"; label = \"Buka Icon Toolbar (Floating)\"; }"
+        "  : button { key = \"bar\"; label = \"Tampilkan Toolbar & Ribbon THOMAS-CAD\"; }"
         "  : button { key = \"cancel\"; label = \"Tutup\"; is_cancel = true; } } }")))
   (setq id (load_dialog fn))
   (if (and (> id 0) (new_dialog "tc_hub" id))
@@ -491,22 +491,20 @@
     ((= act 17) (c:TC_MEPELEC)))
   (princ))
 
-;;; ---------- 3. TC_BAR: Launch Floating Dark Icon Toolbar -------
-(defun c:TC_BAR ( / d scr sh)
-  (if (and (setq d (bpg:plugindir))
-           (setq scr (findfile (strcat d "\\toolbar.ps1")))
-           (vl-file-size scr))
+;;; ---------- 3. TC_BAR: Tampilkan Native Docked Toolbar AutoCAD -
+(defun c:TC_BAR ( / acad mgs mg tbs tb)
+  (vl-catch-all-apply 'bpg:cuix-init)
+  (setq acad (vlax-get-acad-object)
+        mgs  (vla-get-menugroups acad)
+        mg   (vl-catch-all-apply 'vla-item (list mgs "THOMAS_CAD")))
+  (if (and mg (not (vl-catch-all-error-p mg)))
     (progn
-      (setq sh (vl-catch-all-apply 'vlax-create-object (list "WScript.Shell")))
-      (if (and sh (not (vl-catch-all-error-p sh)))
-        (progn
-          (vl-catch-all-apply 'vlax-invoke-method
-            (list sh 'Run
-              (strcat "powershell -NoProfile -STA -ExecutionPolicy Bypass -WindowStyle Hidden -File \"" scr "\"")
-              0 :vlax-false))
-          (vl-catch-all-apply 'vlax-release-object (list sh))
-          (princ "\n[THOMAS-CAD] Icon Toolbar dibuka."))))
-    (alert "File toolbar.ps1 tidak ditemukan."))
+      (setq tbs (vla-get-toolbars mg))
+      (vlax-for tb tbs
+        (vl-catch-all-apply 'vla-put-visible (list tb :vlax-true))
+        (vl-catch-all-apply 'vla-dock (list tb 0)))
+      (princ "\n[THOMAS-CAD] Toolbar & Ribbon Tab THOMAS-CAD ditampilkan."))
+    (alert "CUIX THOMAS-CAD belum termuat. Jalankan install.bat lalu restart AutoCAD."))
   (princ))
 
 (princ)

@@ -386,4 +386,78 @@
       (princ (strcat "\n[THOMAS-CAD] " (itoa cnt) " notasi elevasi dibuat."))))
   (princ))
 
+;;; ---------- 7. Ramp Disabilitas, Parkir & Kebutuhan Saniter ----
+(defun c:TC_AROPEN ( / *error* bIdx gfa dH slopeDen types tp
+                       occ srp carPark motoPark wcTotal urTotal lavTotal
+                       rampLen nBordes totRampLen lines rows fn id act)
+  (defun *error* (msg)
+    (if (not (wcmatch (strcase (if msg msg "")) "*CANCEL*,*QUIT*,*EXIT*"))
+      (princ (strcat "\nTC_AROPEN error: " msg)))
+    (princ))
+
+  ;; (nama m2_per_orang m2_per_1_parkir_mobil m2_per_wc)
+  (setq types
+    '(("Kantor / Perkantoran (10 m2/org, 1 SRP/100m2)" 10.0 100.0 150.0)
+      ("Mall / Retail / Ruko (5 m2/org, 1 SRP/60m2)"   5.0  60.0  180.0)
+      ("Rumah Sakit / Klinik (12 m2/org, 1 SRP/80m2)" 12.0  80.0  100.0)
+      ("Apartemen / Hunian (18 m2/org, 1 SRP/100m2)"  18.0 100.0  140.0)
+      ("Sekolah / Kampus (4 m2/org, 1 SRP/120m2)"      4.0 120.0   90.0)))
+
+  (setq bIdx 0 gfa 2400.0 dH 1.20 slopeDen 12.0)
+  (setq fn
+    (tc:dcl-write
+      '("tc_aropen : dialog { label = \"[THOMAS-CAD ARC] Ramp Disabilitas, Parkir (SRP) & Saniter SNI\";"
+        " : popup_list { key = \"type\"; label = \"Fungsi Bangunan\"; edit_width = 38; }"
+        " : edit_box { key = \"gfa\"; label = \"Total Luas Lantai GFA (m2)\"; edit_width = 12; }"
+        " : edit_box { key = \"dh\"; label = \"Beda Tinggi Ramp (m)\"; edit_width = 12; }"
+        " : edit_box { key = \"slp\"; label = \"Kelandaian Ramp (1 : N, disabilitas=12)\"; edit_width = 12; }"
+        " ok_cancel; }")))
+  (setq id (load_dialog fn))
+  (if (and (> id 0) (new_dialog "tc_aropen" id))
+    (progn
+      (tc:dcl-fill "type" (mapcar 'car types))
+      (set_tile "type" (itoa bIdx)) (set_tile "gfa" (tc:fmt gfa 0))
+      (set_tile "dh" (tc:fmt dH 2)) (set_tile "slp" (tc:fmt slopeDen 0))
+      (action_tile "accept"
+        "(setq bIdx (atoi (get_tile \"type\")) gfa (max 20.0 (tc:num (get_tile \"gfa\") 2400.0)) dH (max 0.05 (tc:num (get_tile \"dh\") 1.2)) slopeDen (max 5.0 (tc:num (get_tile \"slp\") 12.0)))(done_dialog 1)")
+      (action_tile "cancel" "(done_dialog 0)")
+      (setq act (start_dialog))))
+  (tc:dcl-cleanup id fn)
+
+  (if (= act 1)
+    (progn
+      (setq tp (nth bIdx types)
+            occ (tc:ceil (/ gfa (nth 1 tp)))
+            carPark (max 1 (tc:ceil (/ gfa (nth 2 tp))))
+            motoPark (tc:ceil (* carPark 1.5))
+            wcTotal (max 2 (tc:ceil (/ gfa (nth 3 tp))))
+            urTotal (max 1 (tc:ceil (* wcTotal 0.4)))
+            lavTotal wcTotal
+            rampLen (* dH slopeDen)
+            ;; Permen PUPR: max panjang menerus 9.0 m sebelum bordes (1.5 m)
+            nBordes (max 0 (1- (tc:ceil (/ rampLen 9.0))))
+            totRampLen (+ rampLen (* nBordes 1.5)))
+      (setq lines
+        (list (strcat "Fungsi: " (car tp) "  |  GFA = " (tc:fmt gfa 0) " m2")
+              "----------------------------------------------------------------"
+              (strcat "Estimasi Okupansi       : " (itoa occ) " orang")
+              (strcat "Kebutuhan Parkir Mobil  : " (itoa carPark) " SRP  (Motor: ~" (itoa motoPark) " unit)")
+              (strcat "Kebutuhan Saniter Min   : " (itoa wcTotal) " Kloset  |  " (itoa urTotal) " Urinal  |  " (itoa lavTotal) " Wastafel")
+              "----------------------------------------------------------------"
+              (strcat "RAMP (beda tinggi " (tc:fmt dH 2) " m, kelandaian 1:" (tc:fmt slopeDen 0) "):")
+              (strcat "  Panjang Bidang Miring : " (tc:fmt rampLen 2) " m  (Lebar min 1.20 m)")
+              (strcat "  Jumlah Bordes (@9m)   : " (itoa nBordes) " bordes (@1.5 m)")
+              (strcat "  Total Panjang Ruang   : " (tc:fmt totRampLen 2) " m")))
+      (setq rows
+        (list (list "Estimasi Okupansi" (itoa occ) "org")
+              (list "Parkir Mobil (SRP)" (itoa carPark) "unit")
+              (list "Parkir Motor" (itoa motoPark) "unit")
+              (list "Kloset Minimum" (itoa wcTotal) "bh")
+              (list "Urinal Minimum" (itoa urTotal) "bh")
+              (list "Wastafel Minimum" (itoa lavTotal) "bh")
+              (list (strcat "Panjang Ramp (1:" (tc:fmt slopeDen 0) ")") (tc:fmt rampLen 2) "m")
+              (list "Total Panjang + Bordes" (tc:fmt totRampLen 2) "m")))
+      (tc:show-report "ARC - Ramp, Parkir & Saniter SNI" lines '("Kebutuhan" "Jumlah" "Satuan") rows "ARC_Ramp_Parkir_Saniter")))
+  (princ))
+
 (princ)
