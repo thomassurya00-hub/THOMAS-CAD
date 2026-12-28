@@ -1030,26 +1030,96 @@
      (mapcar 'setvar '("CMDECHO" "FILEDIA" "BACKGROUNDPLOT" "OSMODE") olds)))
   (princ))
 
-;;; ---------- auto-update (silent background via GitHub) ---------
-(defun bpg:autoupdate ( / scr sh)
-  (setq scr
-    (cond
-      ((findfile "updater.ps1"))
-      ((findfile (strcat (getenv "APPDATA")
-                         "\\Autodesk\\ApplicationPlugins\\THOMAS-CAD.bundle\\Contents\\updater.ps1")))
-      ((findfile "C:\\ProgramData\\Autodesk\\ApplicationPlugins\\THOMAS-CAD.bundle\\Contents\\updater.ps1"))))
-  (if (and scr (vl-file-size scr))
+;;; ---------- info & auto-update (silent background via GitHub) --
+(defun bpg:plugindir ( / f)
+  (cond
+    ((setq f (findfile "updater.ps1")) (vl-filename-directory f))
+    ((setq f (findfile (strcat (getenv "APPDATA")
+                               "\\Autodesk\\ApplicationPlugins\\THOMAS-CAD.bundle\\Contents\\updater.ps1")))
+     (vl-filename-directory f))
+    ((setq f (findfile "C:\\ProgramData\\Autodesk\\ApplicationPlugins\\THOMAS-CAD.bundle\\Contents\\updater.ps1"))
+     (vl-filename-directory f))))
+
+(defun bpg:version ( / d f fh v)
+  (if (and (setq d (bpg:plugindir))
+           (setq f (findfile (strcat d "\\version.txt")))
+           (setq fh (open f "r")))
+    (progn
+      (setq v (read-line fh))
+      (close fh)
+      (if v (vl-string-trim " \t\r\n" v) "1.0.1"))
+    "1.0.1"))
+
+(defun bpg:about ()
+  (alert
+    (strcat "THOMAS-CAD v" (bpg:version)
+            "\nBy Thomas Surya"
+            "\n\nPerintah: TOM"
+            "\nBatch Plot Gabung: semua frame di Model ke 1 PDF."
+            "\nAuto-update aktif lewat GitHub (silent)."))
+  (princ))
+
+(defun bpg:autoupdate-run (force / d scr sh)
+  (if (and (setq d (bpg:plugindir))
+           (setq scr (findfile (strcat d "\\updater.ps1")))
+           (vl-file-size scr))
     (progn
       (setq sh (vl-catch-all-apply 'vlax-create-object (list "WScript.Shell")))
       (if (and sh (not (vl-catch-all-error-p sh)))
         (progn
           (vl-catch-all-apply 'vlax-invoke-method
             (list sh 'Run
-              (strcat "powershell -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \"" scr "\"")
+              (strcat "powershell -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \"" scr "\""
+                      (if force " -Force" ""))
               0 :vlax-false))
           (vl-catch-all-apply 'vlax-release-object (list sh)))))))
 
+(defun bpg:autoupdate () (bpg:autoupdate-run nil))
+
+(defun bpg:update-now ()
+  (bpg:autoupdate-run t)
+  (princ "\n[THOMAS-CAD] Mengecek update di background...")
+  (princ))
+
+;;; ---------- menu bar THOMAS-CAD (seperti YQARCH) ---------------
+(defun bpg:menu-init ( / acad mgs mg menus pop onbar it esc)
+  (vl-catch-all-apply
+    '(lambda ()
+       (if (= 0 (getvar "MENUBAR")) (setvar "MENUBAR" 1))
+       (setq acad (vlax-get-acad-object)
+             mgs  (vla-get-menugroups acad)
+             mg   (if (vl-catch-all-error-p
+                        (setq mg (vl-catch-all-apply 'vla-item (list mgs "ACAD"))))
+                    (vla-item mgs 0)
+                    mg)
+             menus (vla-get-menus mg)
+             pop nil
+             onbar nil)
+       (vlax-for m menus
+         (if (= (strcase (vla-get-name m)) "THOMAS-CAD")
+           (setq pop m)))
+       (if (not pop)
+         (progn
+           (setq esc (strcat (chr 3) (chr 3))
+                 pop (vla-add menus "THOMAS-CAD"))
+           (setq it (vla-addmenuitem pop (vla-get-count pop)
+                      "Batch Plot Gabung (TOM)" (strcat esc "TOM ")))
+           (vla-put-helpstring it "Gabung semua frame di Model jadi 1 PDF (perintah: TOM)")
+           (vla-addseparator pop (vla-get-count pop))
+           (setq it (vla-addmenuitem pop (vla-get-count pop)
+                      "Cek Update Sekarang" (strcat esc "(bpg:update-now) ")))
+           (vla-put-helpstring it "Cek dan terapkan update terbaru THOMAS-CAD dari GitHub")
+           (setq it (vla-addmenuitem pop (vla-get-count pop)
+                      "Tentang THOMAS-CAD" (strcat esc "(bpg:about) ")))
+           (vla-put-helpstring it "Info versi THOMAS-CAD")))
+       (vlax-for bm (vla-get-menubar acad)
+         (if (= (strcase (vla-get-name bm)) "THOMAS-CAD")
+           (setq onbar t)))
+       (if (not onbar)
+         (vla-insertinmenubar pop (vla-get-count (vla-get-menubar acad)))))))
+
+(vl-catch-all-apply 'bpg:menu-init)
 (vl-catch-all-apply 'bpg:autoupdate)
 
-(princ "\n[THOMAS-CAD] Batch Plot Gabung dimuat. Ketik TOM untuk batch plot jadi 1 PDF.")
+(princ "\n[THOMAS-CAD] Batch Plot Gabung dimuat. Ketik TOM atau pilih menu THOMAS-CAD.")
 (princ)

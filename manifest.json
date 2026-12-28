@@ -1,14 +1,14 @@
 {
-    "version":  "1.0.0",
+    "version":  "1.0.1",
     "baseUrl":  "https://raw.githubusercontent.com/thomassurya00-hub/THOMAS-CAD/main/THOMAS-CAD.bundle",
     "files":  [
                   {
                       "path":  "PackageContents.xml",
-                      "sha256":  "aa25eed21c95b1ca646a9b24745401c476839e9c97e4cf43c9866d1ac8839bb9"
+                      "sha256":  "16c311922063e2e617c971cae779fab0e29db5b5864f6596dabd0046fd7516e4"
                   },
                   {
                       "path":  "Contents/BPG.lsp",
-                      "sha256":  "1716d38119be9ca78861bb37ad67a410f373bbd980786986fa752d3d05e9f7da"
+                      "sha256":  "413ad1c37c660eefc6fabb8203b71d688fb490122f7ac70853d661c20fcc1371"
                   },
                   {
                       "path":  "Contents/updater.ps1",
