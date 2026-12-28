@@ -75,6 +75,11 @@ function Is-SafeRelPath([string]$rel) {
 
 $lockOwned = $false
 try {
+    # Clean up leftover .old DLLs from previous in-use updates
+    Get-ChildItem -LiteralPath $contentsDir -Filter '*.old' -ErrorAction SilentlyContinue | ForEach-Object {
+        Remove-Item -LiteralPath $_.FullName -Force -ErrorAction SilentlyContinue
+    }
+
     if (-not (Test-Path -LiteralPath $cfgPath)) { exit 0 }
     $cfg = Get-Content -LiteralPath $cfgPath -Raw -Encoding UTF8 | ConvertFrom-Json
     $manifestUrl = [string]$cfg.manifestUrl
@@ -158,6 +163,10 @@ try {
                 if ($bytes.Length -lt 1000 -or -not $lspText.Contains('(defun c:TOM')) {
                     throw 'Invalid BPG.lsp content'
                 }
+            } elseif ($rel.EndsWith('.dll', [StringComparison]::OrdinalIgnoreCase)) {
+                if ($bytes.Length -lt 4096 -or $bytes[0] -ne 0x4D -or $bytes[1] -ne 0x5A) {
+                    throw ('Invalid PE/DLL header for ' + $rel)
+                }
             }
 
             $destPath = Join-Path $bundleDir ($rel.Replace('/', '\'))
@@ -170,11 +179,18 @@ try {
             $staged += [pscustomobject]@{ Stage = $stageFile; Dest = $destPath; Rel = $rel }
         }
 
-        # Apply staged files atomically (same volume)
+        # Apply staged files atomically (rename in-use DLL to .old first if needed)
         foreach ($s in $staged) {
             $destParent = Split-Path -Parent $s.Dest
             if (-not (Test-Path -LiteralPath $destParent)) {
                 New-Item -ItemType Directory -Force -Path $destParent | Out-Null
+            }
+            if ((Test-Path -LiteralPath $s.Dest) -and $s.Rel.EndsWith('.dll', [StringComparison]::OrdinalIgnoreCase)) {
+                $oldPath = $s.Dest + '.old'
+                if (Test-Path -LiteralPath $oldPath) {
+                    Remove-Item -LiteralPath $oldPath -Force -ErrorAction SilentlyContinue
+                }
+                Move-Item -LiteralPath $s.Dest -Destination $oldPath -Force
             }
             Move-Item -LiteralPath $s.Stage -Destination $s.Dest -Force
         }

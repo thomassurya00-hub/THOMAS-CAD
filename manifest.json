@@ -1,14 +1,14 @@
 {
-    "version":  "4.0.0",
+    "version":  "4.1.0",
     "baseUrl":  "https://raw.githubusercontent.com/thomassurya00-hub/THOMAS-CAD/main/THOMAS-CAD.bundle",
     "files":  [
                   {
                       "path":  "PackageContents.xml",
-                      "sha256":  "f5ac2e2f856aaff6739edca71caf21d5255b1057e0531d771d907db90beac997"
+                      "sha256":  "47554956f252674a74fe0eff70e74cc2fd2014c8dfa80f108990c4ffcb67b732"
                   },
                   {
                       "path":  "Contents/BPG.lsp",
-                      "sha256":  "fcce4c94de38f47608edfaa09286f04addcd2d87ca4f2062adebd9c275b5021d"
+                      "sha256":  "b213c220baa88b154a3442683521483c37a379f09f100d12b546ba891c6fca26"
                   },
                   {
                       "path":  "Contents/TCAD_Util.lsp",
@@ -16,7 +16,7 @@
                   },
                   {
                       "path":  "Contents/TCAD_UI.lsp",
-                      "sha256":  "b009453d967dff31289e5022fba9c374a9b43506dcf9f1afd57607cd95ebc039"
+                      "sha256":  "9928c90b03c0699ca281feae7f80bc8ceb819261a985ead42f3cb60d1dada721"
                   },
                   {
                       "path":  "Contents/TCAD_BBS.lsp",
@@ -47,12 +47,16 @@
                       "sha256":  "e504f142aab049514edf76936c68c6ed199dbd007f4885de534e3c01c07bb97d"
                   },
                   {
-                      "path":  "Contents/THOMAS-CAD.cuix",
-                      "sha256":  "dfbd9da8af740fbfbcb87d106db99b122e0757b07088b6a29576f61f76dfe543"
+                      "path":  "Contents/THOMAS-CAD.Ribbon.Net48.dll",
+                      "sha256":  "5457e553b529b517aedcdaedd80548723b9576217fb0f58ced055242693e8bfa"
+                  },
+                  {
+                      "path":  "Contents/THOMAS-CAD.Ribbon.Net8.dll",
+                      "sha256":  "c1e733de83d5fed47dee5608b170c2107ffc9613f09cd82148a706e7d4c906ec"
                   },
                   {
                       "path":  "Contents/updater.ps1",
-                      "sha256":  "d9a192b05cc92aecaa210e024532db449aaaee5b7208242e1747d8c9abf9d8c5"
+                      "sha256":  "48b8e03e887a513fbf0d4a270b292474ae69f5e6cf35434f69fd429b110f96b9"
                   }
               ]
 }

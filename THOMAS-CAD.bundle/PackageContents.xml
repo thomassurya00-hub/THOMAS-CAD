@@ -1,9 +1,9 @@
 ﻿<?xml version="1.0" encoding="utf-8"?>
-<ApplicationPackage SchemaVersion="1.0" AutodeskProduct="AutoCAD" ProductType="Application" Name="THOMAS-CAD" Description="THOMAS-CAD - Batch Plot Gabung (BPG): semua frame di Model menjadi 1 PDF multi-halaman" AppVersion="4.0.0" FriendlyVersion="4.0.0" Author="Thomas Surya" ProductCode="{3D3F2BFE-CDBD-430F-A80E-6D4E17F55E7D}" UpgradeCode="{A95B0A01-1CD3-4768-926E-14FDA165623C}">
+<ApplicationPackage SchemaVersion="1.0" AutodeskProduct="AutoCAD" ProductType="Application" Name="THOMAS-CAD" Description="THOMAS-CAD - Batch Plot Gabung (BPG): semua frame di Model menjadi 1 PDF multi-halaman" AppVersion="4.1.0" FriendlyVersion="4.1.0" Author="Thomas Surya" ProductCode="{3D3F2BFE-CDBD-430F-A80E-6D4E17F55E7D}" UpgradeCode="{A95B0A01-1CD3-4768-926E-14FDA165623C}">
   <CompanyDetails Name="Thomas Surya" />
   <Components Description="THOMAS-CAD AutoLISP (AutoCAD 2018-2026 Win64)">
     <RuntimeRequirements OS="Win64" Platform="AutoCAD*" SeriesMin="R22.0" SeriesMax="R25.1" />
-    <ComponentEntry AppName="THOMAS-CAD" Version="4.0.0" ModuleName="./Contents/BPG.lsp" AppDescription="Batch Plot Gabung: semua frame di Model ke 1 PDF multi-halaman" PerDocument="True" LoadOnAutoCADStartup="True">
+    <ComponentEntry AppName="THOMAS-CAD" Version="4.1.0" ModuleName="./Contents/BPG.lsp" AppDescription="Batch Plot Gabung: semua frame di Model ke 1 PDF multi-halaman" PerDocument="True" LoadOnAutoCADStartup="True">
       <Commands GroupName="THOMAS_CAD">
         <Command Local="TOM" Global="TOM" />
         <Command Local="TC_HUB" Global="TC_HUB" />
@@ -49,6 +49,21 @@
         <Command Local="TC_MEPTAG" Global="TC_MEPTAG" />
       </Commands>
     </ComponentEntry>
-    <ComponentEntry AppName="THOMAS-CAD Ribbon" Version="4.0.0" ModuleName="./Contents/THOMAS-CAD.cuix" AppDescription="THOMAS-CAD Native Toolbar &amp; Ribbon Tab dengan 66 ikon PNG" LoadOnAutoCADStartup="True" />
+  </Components>
+  <Components Description="THOMAS-CAD Native .NET Ribbon Tab (AutoCAD 2018-2024)">
+    <RuntimeRequirements OS="Win64" Platform="AutoCAD*" SeriesMin="R22.0" SeriesMax="R24.3" />
+    <ComponentEntry AppName="THOMAS-CAD Ribbon Net48" Version="4.1.0" ModuleName="./Contents/THOMAS-CAD.Ribbon.Net48.dll" AppDescription="THOMAS-CAD Native Ribbon Tab (.NET Framework 4.6+ untuk AutoCAD 2018-2024)" LoadOnAutoCADStartup="True">
+      <Commands GroupName="THOMAS_CAD_NET">
+        <Command Local="TC_RIBBON" Global="TC_RIBBON" />
+      </Commands>
+    </ComponentEntry>
+  </Components>
+  <Components Description="THOMAS-CAD Native .NET Ribbon Tab (AutoCAD 2025-2026)">
+    <RuntimeRequirements OS="Win64" Platform="AutoCAD*" SeriesMin="R25.0" SeriesMax="R25.1" />
+    <ComponentEntry AppName="THOMAS-CAD Ribbon Net8" Version="4.1.0" ModuleName="./Contents/THOMAS-CAD.Ribbon.Net8.dll" AppDescription="THOMAS-CAD Native Ribbon Tab (.NET 8 untuk AutoCAD 2025-2026)" LoadOnAutoCADStartup="True">
+      <Commands GroupName="THOMAS_CAD_NET">
+        <Command Local="TC_RIBBON" Global="TC_RIBBON" />
+      </Commands>
+    </ComponentEntry>
   </Components>
 </ApplicationPackage>

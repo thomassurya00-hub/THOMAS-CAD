@@ -1088,40 +1088,18 @@
       (if (setq mod (findfile (strcat d "\\" fn)))
         (vl-catch-all-apply 'load (list mod))))))
 
-;;; ---------- auto-load native Docked Toolbar + Ribbon Tab ------
-(defun bpg:cuix-init ( / acad mgs mg d cuix justLoaded tbs tb ws)
+;;; ---------- native .NET Ribbon Tab (THOMAS-CAD) ----------------
+;; Ribbon Tab THOMAS-CAD dimuat otomatis oleh THOMAS-CAD.Ribbon.Net48.dll
+;; (AutoCAD 2018-2024) atau THOMAS-CAD.Ribbon.Net8.dll (AutoCAD 2025-2026).
+;; Jika CUIX lama masih terpasang di profil AutoCAD, bersihkan agar tidak bentrok.
+(defun bpg:cuix-init ( / acad mgs mg)
   (vl-catch-all-apply
     '(lambda ()
        (setq acad (vlax-get-acad-object)
              mgs  (vla-get-menugroups acad)
-             mg   (vl-catch-all-apply 'vla-item (list mgs "THOMAS_CAD"))
-             justLoaded nil)
-       ;; Jika CUIX versi lama belum punya ToolbarRoot, unload dulu agar reload v4.0
+             mg   (vl-catch-all-apply 'vla-item (list mgs "THOMAS_CAD")))
        (if (and mg (not (vl-catch-all-error-p mg)))
-         (if (= 0 (vla-get-count (vla-get-toolbars mg)))
-           (progn
-             (vl-catch-all-apply 'vla-unload (list mg))
-             (setq mg nil)))
-         (setq mg nil))
-       (if (and (not mg)
-                (setq d (bpg:plugindir))
-                (setq cuix (findfile (strcat d "\\THOMAS-CAD.cuix"))))
-         (progn
-           (setq mg (vl-catch-all-apply 'vla-load (list mgs cuix)))
-           (if (and mg (not (vl-catch-all-error-p mg)))
-             (setq justLoaded t))))
-       (if (and mg (not (vl-catch-all-error-p mg)))
-         (progn
-           (setq tbs (vla-get-toolbars mg))
-           (vlax-for tb tbs
-             (vl-catch-all-apply 'vla-put-visible (list tb :vlax-true))
-             (vl-catch-all-apply 'vla-dock (list tb 0)))))
-       ;; Refresh workspace saat pertama kali muat agar Ribbon Tab THOMAS-CAD langsung tampil
-       (if (and justLoaded
-                (setq ws (getvar "WSCURRENT"))
-                (/= ws "")
-                (= 0 (getvar "CMDACTIVE")))
-         (vl-catch-all-apply 'command (list "_.WSCURRENT" ws))))))
+         (vl-catch-all-apply 'vla-unload (list mg))))))
 
 (defun bpg:add-cmd (pop label cmd help / it)
   (setq it (vla-addmenuitem pop (vla-get-count pop)
@@ -1240,5 +1218,5 @@
 (vl-catch-all-apply 'bpg:menu-init)
 (vl-catch-all-apply 'bpg:autoupdate)
 
-(princ "\n[THOMAS-CAD v4.0] Toolbar + Ribbon + AHS/RAB + BBS + Auto-Route Duct + Plumbing/Fire/Power + TOM dimuat.")
+(princ "\n[THOMAS-CAD v4.1] Native .NET Ribbon + Menu Bar + QS/AHS/RAB + BBS + MEP + TOM dimuat.")
 (princ)

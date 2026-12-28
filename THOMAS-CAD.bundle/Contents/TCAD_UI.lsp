@@ -491,20 +491,11 @@
     ((= act 17) (c:TC_MEPELEC)))
   (princ))
 
-;;; ---------- 3. TC_BAR: Tampilkan Native Docked Toolbar AutoCAD -
-(defun c:TC_BAR ( / acad mgs mg tbs tb)
-  (vl-catch-all-apply 'bpg:cuix-init)
-  (setq acad (vlax-get-acad-object)
-        mgs  (vla-get-menugroups acad)
-        mg   (vl-catch-all-apply 'vla-item (list mgs "THOMAS_CAD")))
-  (if (and mg (not (vl-catch-all-error-p mg)))
-    (progn
-      (setq tbs (vla-get-toolbars mg))
-      (vlax-for tb tbs
-        (vl-catch-all-apply 'vla-put-visible (list tb :vlax-true))
-        (vl-catch-all-apply 'vla-dock (list tb 0)))
-      (princ "\n[THOMAS-CAD] Toolbar & Ribbon Tab THOMAS-CAD ditampilkan."))
-    (alert "CUIX THOMAS-CAD belum termuat. Jalankan install.bat lalu restart AutoCAD."))
+;;; ---------- 3. TC_BAR: Fokuskan Ribbon Tab Native THOMAS-CAD ---------
+(defun c:TC_BAR ()
+  (if (vl-catch-all-error-p (vl-catch-all-apply 'command (list "_.TC_RIBBON")))
+    (alert "Ribbon .NET THOMAS-CAD belum termuat. Jalankan install.bat lalu restart AutoCAD.")
+    (princ "\n[THOMAS-CAD] Ribbon Tab THOMAS-CAD diaktifkan."))
   (princ))
 
 (princ)
