@@ -25,6 +25,7 @@
   (setq fn
     (tc:dcl-write
       '("tc_stbeam : dialog { label = \"[THOMAS-CAD STR] Balok Beton SNI 2847:2019\";"
+        " : image { key = \"prev\"; width = 42; height = 6; fixed_height = true; color = 250; }"
         " : row {"
         "  : boxed_column { label = \"Geometri & Material\";"
         "   : edit_box { key = \"b\"; label = \"Lebar b (mm)\"; edit_width = 10; }"
@@ -44,6 +45,7 @@
     (progn
       (tc:dcl-fill "db" '("D13" "D16" "D19" "D22" "D25"))
       (tc:dcl-fill "ds" '("D8" "D10" "D12"))
+      (tc:preview-beam "prev")
       (set_tile "b" (tc:fmt b 0)) (set_tile "h" (tc:fmt h 0))
       (set_tile "cov" (tc:fmt cov 0)) (set_tile "fc" (tc:fmt fc 1))
       (set_tile "fy" (tc:fmt fy 0)) (set_tile "mu" (tc:fmt mu 1))
@@ -163,6 +165,7 @@
   (setq fn
     (tc:dcl-write
       '("tc_stcol : dialog { label = \"[THOMAS-CAD STR] Kolom Beton (Aksial SNI 2847)\";"
+        " : image { key = \"prev\"; width = 34; height = 5; fixed_height = true; color = 250; }"
         " : edit_box { key = \"b\"; label = \"Lebar b (mm)\"; edit_width = 10; }"
         " : edit_box { key = \"h\"; label = \"Tebal h (mm)\"; edit_width = 10; }"
         " : edit_box { key = \"lc\"; label = \"Tinggi Kolom (mm)\"; edit_width = 10; }"
@@ -178,6 +181,7 @@
     (progn
       (tc:dcl-fill "db" '("D13" "D16" "D19" "D22" "D25"))
       (tc:dcl-fill "ds" '("D8" "D10" "D12"))
+      (tc:preview-col "prev")
       (set_tile "b" (tc:fmt b 0)) (set_tile "h" (tc:fmt h 0))
       (set_tile "lc" (tc:fmt Lc 0)) (set_tile "fc" (tc:fmt fc 1))
       (set_tile "fy" (tc:fmt fy 0)) (set_tile "pu" (tc:fmt pu 1))

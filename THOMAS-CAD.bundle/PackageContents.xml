@@ -1,11 +1,14 @@
 ﻿<?xml version="1.0" encoding="utf-8"?>
-<ApplicationPackage SchemaVersion="1.0" AutodeskProduct="AutoCAD" ProductType="Application" Name="THOMAS-CAD" Description="THOMAS-CAD - Batch Plot Gabung (BPG): semua frame di Model menjadi 1 PDF multi-halaman" AppVersion="2.0.0" FriendlyVersion="2.0.0" Author="Thomas Surya" ProductCode="{3D3F2BFE-CDBD-430F-A80E-6D4E17F55E7D}" UpgradeCode="{A95B0A01-1CD3-4768-926E-14FDA165623C}">
+<ApplicationPackage SchemaVersion="1.0" AutodeskProduct="AutoCAD" ProductType="Application" Name="THOMAS-CAD" Description="THOMAS-CAD - Batch Plot Gabung (BPG): semua frame di Model menjadi 1 PDF multi-halaman" AppVersion="2.1.0" FriendlyVersion="2.1.0" Author="Thomas Surya" ProductCode="{3D3F2BFE-CDBD-430F-A80E-6D4E17F55E7D}" UpgradeCode="{A95B0A01-1CD3-4768-926E-14FDA165623C}">
   <CompanyDetails Name="Thomas Surya" />
   <Components Description="THOMAS-CAD AutoLISP (AutoCAD 2018-2026 Win64)">
     <RuntimeRequirements OS="Win64" Platform="AutoCAD*" SeriesMin="R22.0" SeriesMax="R25.1" />
-    <ComponentEntry AppName="THOMAS-CAD" Version="2.0.0" ModuleName="./Contents/BPG.lsp" AppDescription="Batch Plot Gabung: semua frame di Model ke 1 PDF multi-halaman" PerDocument="True" LoadOnAutoCADStartup="True">
+    <ComponentEntry AppName="THOMAS-CAD" Version="2.1.0" ModuleName="./Contents/BPG.lsp" AppDescription="Batch Plot Gabung: semua frame di Model ke 1 PDF multi-halaman" PerDocument="True" LoadOnAutoCADStartup="True">
       <Commands GroupName="THOMAS_CAD">
         <Command Local="TOM" Global="TOM" />
+        <Command Local="TC_HUB" Global="TC_HUB" />
+        <Command Local="TC_BAR" Global="TC_BAR" />
+        <Command Local="TC_PIPEFIT" Global="TC_PIPEFIT" />
         <Command Local="TC_QSLEN" Global="TC_QSLEN" />
         <Command Local="TC_QSAREA" Global="TC_QSAREA" />
         <Command Local="TC_QSBLK" Global="TC_QSBLK" />

@@ -19,6 +19,7 @@
   (setq fn
     (tc:dcl-write
       '("tc_arstair : dialog { label = \"[THOMAS-CAD ARC] Kalkulator & Gambar Tangga\";"
+        " : image { key = \"prev\"; width = 38; height = 5; fixed_height = true; color = 250; }"
         " : edit_box { key = \"h\"; label = \"Tinggi Lantai H (mm)\"; edit_width = 10; }"
         " : edit_box { key = \"rt\"; label = \"Target Optrede R (mm)\"; edit_width = 10; }"
         " : edit_box { key = \"tr\"; label = \"Lebar Antrede T (mm)\"; edit_width = 10; }"
@@ -30,6 +31,7 @@
   (if (and (> id 0) (new_dialog "tc_arstair" id))
     (progn
       (tc:dcl-fill "unit" '("Millimeter (mm)" "Centimeter (cm)" "Meter (m)"))
+      (tc:preview-stair "prev")
       (set_tile "h" (tc:fmt H 0)) (set_tile "rt" (tc:fmt rTarget 0))
       (set_tile "tr" (tc:fmt tread 0)) (set_tile "w" (tc:fmt W 0))
       (set_tile "unit" (itoa uIdx)) (set_tile "draw" doDraw)

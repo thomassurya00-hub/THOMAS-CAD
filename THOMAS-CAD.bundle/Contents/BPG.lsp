@@ -1084,7 +1084,7 @@
 ;;; ---------- module loader (v2.0: QS, Struktur, Arsitek, MEP) ---
 (defun bpg:loadmodules ( / d mod)
   (if (setq d (bpg:plugindir))
-    (foreach fn '("TCAD_Util.lsp" "TCAD_QS.lsp" "TCAD_STR.lsp" "TCAD_ARC.lsp" "TCAD_MEP.lsp")
+    (foreach fn '("TCAD_Util.lsp" "TCAD_UI.lsp" "TCAD_QS.lsp" "TCAD_STR.lsp" "TCAD_ARC.lsp" "TCAD_MEP.lsp")
       (if (setq mod (findfile (strcat d "\\" fn)))
         (vl-catch-all-apply 'load (list mod))))))
 
@@ -1119,8 +1119,8 @@
        (vlax-for m menus
          (if (= (strcase (vla-get-name m)) "THOMAS-CAD")
            (setq pop m)))
-       ;; rebuild bila menu lama (v1.0.x hanya 4 item)
-       (if (and pop (< (vla-get-count pop) 6))
+       ;; rebuild bila menu lama (v1.0.x/v2.0.x)
+       (if (and pop (< (vla-get-count pop) 9))
          (progn
            (vl-catch-all-apply 'vla-removefrommenubar (list pop))
            (vl-catch-all-apply 'vla-delete (list pop))
@@ -1128,6 +1128,12 @@
        (if (not pop)
          (progn
            (setq pop (vla-add menus "THOMAS-CAD"))
+           (bpg:add-cmd pop "Icon Toolbar (Floating Mech-Q Style)" "TC_BAR"
+             "Tampilkan toolbar ikon gelap THOMAS-CAD di layar")
+           (bpg:add-cmd pop "Visual Control Hub (TC_HUB)" "TC_HUB"
+             "Buka dashboard tombol bergambar THOMAS-CAD")
+           (bpg:add-cmd pop "Pipe & Fittings Utility (TC_PIPEFIT)" "TC_PIPEFIT"
+             "Library 10 gambar fitting pipa OD/ID + auto-draw ala Mech-Q")
            (bpg:add-cmd pop "Batch Plot Gabung (TOM)" "TOM"
              "Gabung semua frame di Model jadi 1 PDF (perintah: TOM)")
            (vla-addseparator pop (vla-get-count pop))
@@ -1182,5 +1188,5 @@
 (vl-catch-all-apply 'bpg:menu-init)
 (vl-catch-all-apply 'bpg:autoupdate)
 
-(princ "\n[THOMAS-CAD v2.0] QS + Struktur + Arsitek + MEP + TOM dimuat. Lihat menu THOMAS-CAD.")
+(princ "\n[THOMAS-CAD v2.1] Visual UI + Icon Toolbar (TC_BAR) + Hub (TC_HUB) + PipeFit + TOM dimuat.")
 (princ)

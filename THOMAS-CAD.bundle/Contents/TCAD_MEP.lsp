@@ -69,6 +69,7 @@
   (setq fn
     (tc:dcl-write
       '("tc_mepduct : dialog { label = \"[THOMAS-CAD MEP] HVAC Duct Calculator (ASHRAE Equal Friction)\";"
+        " : image { key = \"prev\"; width = 44; height = 5; fixed_height = true; color = 250; }"
         " : boxed_column { label = \"Parameter Aliran Udara\";"
         "  : edit_box { key = \"q\"; label = \"Debit Udara (Q)\"; edit_width = 12; }"
         "  : popup_list { key = \"qu\"; label = \"Satuan Debit\"; }"
@@ -84,6 +85,7 @@
     (progn
       (tc:dcl-fill "qu" '("CFM (ft3/min)" "L/s (liter/detik)" "m3/h (CMH)"))
       (tc:dcl-fill "unit" '("Millimeter (mm)" "Centimeter (cm)" "Meter (m)"))
+      (tc:preview-duct "prev")
       (set_tile "q" (tc:fmt qVal 1)) (set_tile "qu" (itoa qUnit))
       (set_tile "dp" (tc:fmt dpTarget 2)) (set_tile "dh" (tc:fmt ductH 0))
       (set_tile "dl" (tc:fmt ductLen 1)) (set_tile "unit" (itoa uIdx))
