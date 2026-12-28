@@ -492,10 +492,21 @@
   (princ))
 
 ;;; ---------- 3. TC_BAR: Fokuskan Ribbon Tab Native THOMAS-CAD ---------
-(defun c:TC_BAR ()
-  (if (vl-catch-all-error-p (vl-catch-all-apply 'command (list "_.TC_RIBBON")))
-    (alert "Ribbon .NET THOMAS-CAD belum termuat. Jalankan install.bat lalu restart AutoCAD.")
-    (princ "\n[THOMAS-CAD] Ribbon Tab THOMAS-CAD diaktifkan."))
+(defun c:TC_BAR ( / d dll)
+  (if (and (not (member "TC_RIBBON" (atoms-family 1)))
+           (setq d (bpg:plugindir))
+           (setq dll (findfile
+                       (strcat d "\\"
+                         (if (>= (atof (getvar "ACADVER")) 25.0)
+                           "THOMAS-CAD.Ribbon.Net8.dll"
+                           "THOMAS-CAD.Ribbon.Net48.dll")))))
+    (vl-catch-all-apply '(lambda () (command "_.NETLOAD" dll))))
+  (vl-catch-all-apply
+    '(lambda ()
+       (vla-sendcommand
+         (vla-get-activedocument (vlax-get-acad-object))
+         "_.TC_RIBBON ")))
+  (princ "\n[THOMAS-CAD] Ribbon Tab THOMAS-CAD diaktifkan.")
   (princ))
 
 (princ)

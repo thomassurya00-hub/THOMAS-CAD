@@ -1,10 +1,10 @@
 {
-    "version":  "4.1.0",
+    "version":  "4.1.1",
     "baseUrl":  "https://raw.githubusercontent.com/thomassurya00-hub/THOMAS-CAD/main/THOMAS-CAD.bundle",
     "files":  [
                   {
                       "path":  "PackageContents.xml",
-                      "sha256":  "47554956f252674a74fe0eff70e74cc2fd2014c8dfa80f108990c4ffcb67b732"
+                      "sha256":  "dafc0675b7ea09825888a4111a5069251b37876ecbfd143c09d371442b2d07e4"
                   },
                   {
                       "path":  "Contents/BPG.lsp",
@@ -16,7 +16,7 @@
                   },
                   {
                       "path":  "Contents/TCAD_UI.lsp",
-                      "sha256":  "9928c90b03c0699ca281feae7f80bc8ceb819261a985ead42f3cb60d1dada721"
+                      "sha256":  "bc64067663e9580d164465fcc225ee654cd6e18e849a02a76122498478f016cf"
                   },
                   {
                       "path":  "Contents/TCAD_BBS.lsp",
