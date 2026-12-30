@@ -9,25 +9,32 @@
 (vl-load-com)
 
 ;;; ---------- Helper: Darcy-Weisbach Friction Factor (Swamee-Jain)
-(defun tc:darcy-f (re relRough / term)
+(defun tc:darcy-f (re relRough / term lg)
   (cond
-    ((<= re 0.0) 0.02)
-    ((< re 2300.0) (/ 64.0 re))
+    ((<= re 1e-6) 0.02)
+    ((< re 2300.0) (min 2.0 (/ 64.0 re)))
     (t
-     (setq term (+ (/ relRough 3.7) (/ 5.74 (tc:pow re 0.9))))
-     (/ 0.25 (tc:pow (tc:log10 term) 2.0)))))
+     (setq term (+ (/ relRough 3.7) (/ 5.74 (max 1.0 (tc:pow re 0.9))))
+           lg (tc:log10 (max 1e-9 term)))
+     (if (equal lg 0.0 1e-6)
+       0.02
+       (tc:clamp (/ 0.25 (* lg lg)) 0.008 0.15)))))
 
 ;;; Friction rate Pa/m untuk udara (rho=1.2 kg/m3, mu=1.81e-5, eps=0.00015m)
 (defun tc:air-dp (qM3s diaM / area vel re f)
-  (setq area (* 0.25 (tc:pi) diaM diaM)
-        vel (/ qM3s area)
+  (setq diaM (max 0.02 (float diaM))
+        qM3s (max 0.0 (float qM3s))
+        area (* 0.25 (tc:pi) diaM diaM)
+        vel (/ qM3s (max 1e-9 area))
         re (/ (* 1.2 vel diaM) 1.81e-5)
         f (tc:darcy-f re (/ 0.00015 diaM)))
   (* f (/ 1.0 diaM) 0.5 1.2 vel vel))
 
 ;;; Solve Equivalent Round Diameter (m) via bisection untuk target Pa/m
 (defun tc:solve-duct-de (qM3s targetDp / lo hi mid dp i)
-  (setq lo 0.05 hi 3.0 i 0)
+  (setq qM3s (max 0.001 (float qM3s))
+        targetDp (max 0.05 (float targetDp))
+        lo 0.05 hi 3.0 i 0)
   (repeat 32
     (setq mid (* 0.5 (+ lo hi))
           dp (tc:air-dp qM3s mid))
@@ -38,9 +45,13 @@
   (* 0.5 (+ lo hi)))
 
 ;;; Huebscher: De (mm) dari rectangular a x b (mm)
-(defun tc:huebscher (a b)
-  (/ (* 1.30 (tc:pow (* a b) 0.625))
-     (tc:pow (+ a b) 0.25)))
+(defun tc:huebscher (a b / s)
+  (setq a (max 10.0 (float a))
+        b (max 10.0 (float b))
+        s (tc:pow (+ a b) 0.25))
+  (if (<= s 1e-9)
+    a
+    (/ (* 1.30 (tc:pow (* a b) 0.625)) s)))
 
 ;;; Solve lebar W (mm) untuk tinggi H (mm) & De (mm)
 (defun tc:solve-rect-w (deMm hMm / lo hi mid i)
@@ -101,10 +112,10 @@
         "  : button { key = \"cancel\"; label = \"Tutup\"; is_cancel = true; } } }")))
   (setq id (load_dialog fn))
 
-  (defun tc:duct-sync ()
-    (mode_tile "q"  (if (= calcMode 0) 0 1))
-    (mode_tile "qu" (if (= calcMode 0) 0 1))
-    (mode_tile "dw" (if (= calcMode 1) 0 1)))
+(defun tc:duct-sync (cm)
+  (mode_tile "q"  (if (= cm 0) 0 1))
+  (mode_tile "qu" (if (= cm 0) 0 1))
+  (mode_tile "dw" (if (= cm 1) 0 1)))
 
   (if (and (> id 0) (new_dialog "tc_mepduct" id))
     (progn
@@ -118,8 +129,8 @@
       (set_tile "dw" (tc:fmt ductW 0)) (set_tile "dh" (tc:fmt ductH 0))
       (set_tile "dp" (tc:fmt dpTarget 2)) (set_tile "dl" (tc:fmt ductLen 1))
       (set_tile "unit" (itoa uIdx)) (set_tile "draw" doDraw)
-      (tc:duct-sync)
-      (action_tile "cmode" "(setq calcMode (atoi $value))(tc:duct-sync)")
+      (tc:duct-sync calcMode)
+      (action_tile "cmode" "(setq calcMode (atoi $value))(tc:duct-sync calcMode)")
       (action_tile "accept"
         "(setq calcMode (atoi (get_tile \"cmode\")) qVal (max 1.0 (tc:num (get_tile \"q\") 1200.0)) qUnit (atoi (get_tile \"qu\")) ductW (max 100.0 (tc:num (get_tile \"dw\") 500.0)) ductH (max 0.0 (tc:num (get_tile \"dh\") 350.0)) dpTarget (max 0.1 (tc:num (get_tile \"dp\") 0.8)) ductLen (max 0.1 (tc:num (get_tile \"dl\") 10.0)) uIdx (atoi (get_tile \"unit\")) doDraw (get_tile \"draw\"))(done_dialog 1)")
       (action_tile "route"
@@ -636,7 +647,7 @@
                           rW (max 0.5 (* (- (cadr mx) (cadr mn)) uFac))
                           rArea (* rArea uFac uFac)
                           ;; Sesuaikan proporsi L x W ke luas riil jika bentuk bukan persegi penuh
-                          scaleA (sqrt (/ rArea (* rL rW)))
+                          scaleA (sqrt (tc:div rArea (* rL rW) 1.0))
                           res (tc:lux-place-room rX0 rY0 rL rW lux lmLamp wLamp cu mf
                                                  (if (= doDraw "1") drawCov "0") covMult fac
                                                  (strcat "Ruang-" (itoa i)))

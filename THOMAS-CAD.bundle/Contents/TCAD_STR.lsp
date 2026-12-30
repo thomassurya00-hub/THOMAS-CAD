@@ -720,4 +720,85 @@
       (tc:show-report "STR - Retaining Wall (Rankine)" lines '("Parameter" "Nilai" "Status / Satuan") rows "STR_RetainingWall")))
   (princ))
 
+;;; ---------- 9. Kalkulator Gempa SNI 1726:2019 (Base Shear) -----
+(defun c:TC_STSEIS ( / *error* ss s1 siteIdx sysIdx ie hBldg wtKn
+                       sites sysList fa fv sms sm1 sds sd1
+                       rVal ctVal xVal ta cs csMin csMax vBase kds
+                       lines rows fn id act)
+  (defun *error* (msg)
+    (if (not (wcmatch (strcase (if msg msg "")) "*CANCEL*,*QUIT*,*EXIT*"))
+      (princ (strcat "\nTC_STSEIS error: " msg)))
+    (princ))
+
+  (setq sites
+    '(("SC - Tanah Keras / Batuan Lunak" 1.20 1.50)
+      ("SD - Tanah Sedang (Umum)"        1.10 1.80)
+      ("SE - Tanah Lunak"                1.30 2.80))
+    sysList
+    '(("SRPMK Beton (R=8.0)"         8.0 0.0466 0.90)
+      ("SRPMM Beton (R=5.0)"         5.0 0.0466 0.90)
+      ("Sistem Ganda / Dual (R=7.0)" 7.0 0.0488 0.75)
+      ("Rangka Baja SRPMK (R=8.0)"   8.0 0.0724 0.80))
+    ss 0.85 s1 0.35 siteIdx 1 sysIdx 0 ie 1.0 hBldg 20.0 wtKn 15000.0)
+
+  (setq fn
+    (tc:dcl-write
+      '("tc_stseis : dialog { label = \"[THOMAS-CAD STR] Gaya Geser Gempa SNI 1726:2019\";"
+        " : edit_box { key = \"ss\"; label = \"Parameter Ss (0.2 det, g)\"; edit_width = 10; }"
+        " : edit_box { key = \"s1\"; label = \"Parameter S1 (1.0 det, g)\"; edit_width = 10; }"
+        " : popup_list { key = \"site\"; label = \"Kelas Situs Tanah\"; edit_width = 30; }"
+        " : popup_list { key = \"sys\"; label = \"Sistem Struktur (R)\"; edit_width = 30; }"
+        " : edit_box { key = \"ie\"; label = \"Faktor Keutamaan Ie (1.0/1.25/1.5)\"; edit_width = 10; }"
+        " : edit_box { key = \"h\"; label = \"Tinggi Gedung hn (m)\"; edit_width = 10; }"
+        " : edit_box { key = \"wt\"; label = \"Berat Seismik Efektif Wt (kN)\"; edit_width = 12; }"
+        " ok_cancel; }")))
+  (setq id (load_dialog fn))
+  (if (and (> id 0) (new_dialog "tc_stseis" id))
+    (progn
+      (tc:dcl-fill "site" (mapcar 'car sites))
+      (tc:dcl-fill "sys" (mapcar 'car sysList))
+      (set_tile "ss" (tc:fmt ss 2)) (set_tile "s1" (tc:fmt s1 2))
+      (set_tile "site" (itoa siteIdx)) (set_tile "sys" (itoa sysIdx))
+      (set_tile "ie" (tc:fmt ie 2)) (set_tile "h" (tc:fmt hBldg 1))
+      (set_tile "wt" (tc:fmt wtKn 0))
+      (action_tile "accept"
+        "(setq ss (max 0.05 (tc:num (get_tile \"ss\") 0.85)) s1 (max 0.02 (tc:num (get_tile \"s1\") 0.35)) siteIdx (atoi (get_tile \"site\")) sysIdx (atoi (get_tile \"sys\")) ie (tc:clamp (tc:num (get_tile \"ie\") 1.0) 1.0 1.5) hBldg (max 3.0 (tc:num (get_tile \"h\") 20.0)) wtKn (max 100.0 (tc:num (get_tile \"wt\") 15000.0)))(done_dialog 1)")
+      (action_tile "cancel" "(done_dialog 0)")
+      (setq act (start_dialog))))
+  (tc:dcl-cleanup id fn)
+
+  (if (= act 1)
+    (progn
+      (setq fa (nth 1 (nth siteIdx sites))
+            fv (nth 2 (nth siteIdx sites))
+            sms (* fa ss) sm1 (* fv s1)
+            sds (* (/ 2.0 3.0) sms)
+            sd1 (* (/ 2.0 3.0) sm1)
+            rVal (nth 1 (nth sysIdx sysList))
+            ctVal (nth 2 (nth sysIdx sysList))
+            xVal (nth 3 (nth sysIdx sysList))
+            ta (* ctVal (tc:pow hBldg xVal))
+            csMax (tc:div sd1 (* ta (tc:div rVal ie 1.0)) 0.2)
+            csMin (max (* 0.044 sds ie) 0.01)
+            cs (tc:clamp (tc:div sds (tc:div rVal ie 1.0) 0.1) csMin csMax)
+            vBase (* cs wtKn)
+            kds (cond ((or (>= sds 0.50) (>= sd1 0.20)) "KDS D (Desain Seismik Tinggi)")
+                      ((or (>= sds 0.33) (>= sd1 0.133)) "KDS C (Desain Seismik Menengah)")
+                      (t "KDS A/B (Rendah)")))
+      (setq lines
+        (list (strcat "Situs: " (car (nth siteIdx sites)) "  |  " (car (nth sysList sysList)))
+              "----------------------------------------------------------------"
+              (strcat "SDS = " (tc:fmt sds 3) " g  |  SD1 = " (tc:fmt sd1 3) " g  ->  " kds)
+              (strcat "Periode Fundamental Ta : " (tc:fmt ta 3) " detik  (hn = " (tc:fmt hBldg 1) " m)")
+              (strcat "Koefisien Respons Cs   : " (tc:fmt cs 4) "  (min=" (tc:fmt csMin 4) ", max=" (tc:fmt csMax 4) ")")
+              (strcat "GAYA GESER DASAR V     : " (tc:fmt vBase 1) " kN  (" (tc:fmt (* cs 100.0) 2) "% Wt)")))
+      (setq rows
+        (list (list "SDS / SD1" (strcat (tc:fmt sds 3) " / " (tc:fmt sd1 3)) "g")
+              (list "Kategori Desain Seismik" kds "-")
+              (list "Periode Ta" (tc:fmt ta 3) "detik")
+              (list "Koefisien Seismik Cs" (tc:fmt cs 4) "-")
+              (list "Gaya Geser Dasar (V)" (tc:fmt vBase 1) "kN")))
+      (tc:show-report "STR - Gaya Geser Gempa SNI 1726" lines '("Parameter" "Nilai" "Satuan") rows "STR_Gempa_SNI1726")))
+  (princ))
+
 (princ)

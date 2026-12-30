@@ -31,7 +31,7 @@
     (max (* 65.0 fac) (* 0.22 halfW)) "MC" "TCAD_MEP_SUPTXT"))
 
 (defun c:TC_MEPDROUTE ( / *error* qCfm wMm hMm supSpM uIdx autoSize
-                          qM3s deMm fac halfW pts p pt segs p1 p2
+                          qM3s deMm fac halfW pts p pt segs p1 p2 bends j bd
                           totLen supCnt i segL ang nx ny dx dy dist d nSeg
                           supPt areaM2 areaGross bjlsThk kgM2 wtKg
                           rodM10 rodBtg strutM strutBtg dynabolt lines rows fn id act mid)
@@ -94,26 +94,42 @@
           (tc:ensure-layer "TCAD_MEP_SUPTXT" 3)
           (tc:ensure-layer "TCAD_MEP_TEXT" 2)
 
+          ;; Hitung semua belokan curved elbow terlebih dahulu (R_center = 1.25 * W)
+          (setq bends nil j 1)
+          (repeat (max 0 (- (length pts) 2))
+            (setq bd (tc:bend-arc-data (nth (1- j) pts) (nth j pts) (nth (1+ j) pts) (* 1.25 wMm fac))
+                  bends (append bends (list bd))
+                  j (1+ j)))
+          (foreach bd bends
+            (if bd
+              (progn
+                (tc:add-arc (nth 2 bd) (nth 3 bd) (nth 4 bd) (nth 5 bd) "TCAD_MEP_DUCT_CL")
+                (tc:add-arc (nth 2 bd) (+ (nth 3 bd) halfW) (nth 4 bd) (nth 5 bd) "TCAD_MEP_DUCT")
+                (tc:add-arc (nth 2 bd) (max (* 0.1 halfW) (- (nth 3 bd) halfW)) (nth 4 bd) (nth 5 bd) "TCAD_MEP_DUCT"))))
+
           (repeat (1- (length pts))
-            (setq p1 (nth i pts)
-                  p2 (nth (1+ i) pts)
-                  segL (* (distance p1 p2) (tc:unit-factor uIdx))
+            (setq p1 (if (and (> i 0) (nth (1- i) bends)) (nth 1 (nth (1- i) bends)) (nth i pts))
+                  p2 (if (and (< i (- (length pts) 2)) (nth i bends)) (nth 0 (nth i bends)) (nth (1+ i) pts))
+                  segL (* (distance (nth i pts) (nth (1+ i) pts)) (tc:unit-factor uIdx))
                   totLen (+ totLen segL)
-                  ang (angle p1 p2)
+                  ang (angle (nth i pts) (nth (1+ i) pts))
                   nx (* (- (sin ang)) halfW)
                   ny (* (cos ang) halfW)
                   mid (list (* 0.5 (+ (car p1) (car p2))) (* 0.5 (+ (cadr p1) (cadr p2)))))
-            ;; Gambar dinding duct double-line + centerline
-            (tc:add-lwpoly
-              (list (list (+ (car p1) nx) (+ (cadr p1) ny))
-                    (list (+ (car p2) nx) (+ (cadr p2) ny))
-                    (list (- (car p2) nx) (- (cadr p2) ny))
-                    (list (- (car p1) nx) (- (cadr p1) ny)))
-              t "TCAD_MEP_DUCT")
-            (tc:add-line p1 p2 "TCAD_MEP_DUCT_CL")
-            (tc:add-text mid
-              (strcat (tc:fmt wMm 0) "x" (tc:fmt hMm 0) " (" (tc:fmt segL 2) "m)")
-              (max (* 0.25 halfW) (* 90.0 fac)) "MC" "TCAD_MEP_TEXT")
+            ;; Gambar dinding duct double-line + centerline (sudah ter-trim di T1/T2!)
+            (if (> (distance p1 p2) 1e-4)
+              (progn
+                (tc:add-lwpoly
+                  (list (list (+ (car p1) nx) (+ (cadr p1) ny))
+                        (list (+ (car p2) nx) (+ (cadr p2) ny))
+                        (list (- (car p2) nx) (- (cadr p2) ny))
+                        (list (- (car p1) nx) (- (cadr p1) ny)))
+                  t "TCAD_MEP_DUCT")
+                (tc:add-line p1 p2 "TCAD_MEP_DUCT_CL")))
+            (tc:add-text-rot
+              (polar mid (+ ang (* 0.5 (tc:pi))) (* halfW 1.65))
+              (strcat (tc:fmt wMm 0) "x" (tc:fmt hMm 0) " L=" (tc:fmt segL 2) "m")
+              (max (* 0.30 halfW) (* 85.0 fac)) ang "TCAD_MEP_TEXT")
 
             ;; Tempatkan support di 0.4m dari awal, lalu setiap supSpM, dan 0.4m sebelum ujung
             (if (> segL 0.6)
@@ -121,12 +137,11 @@
                 (setq d 0.4)
                 (while (< d (- segL 0.2))
                   (setq supCnt (1+ supCnt)
-                        supPt (polar p1 ang (/ d (tc:unit-factor uIdx))))
+                        supPt (polar (nth i pts) ang (/ d (tc:unit-factor uIdx))))
                   (tc:draw-duct-support supPt ang halfW fac supCnt)
                   (setq d (+ d supSpM)))
-                ;; support tambahan di ujung segmen dekat elbow/terminal
                 (setq supCnt (1+ supCnt)
-                      supPt (polar p1 ang (/ (- segL 0.35) (tc:unit-factor uIdx))))
+                      supPt (polar (nth i pts) ang (/ (- segL 0.35) (tc:unit-factor uIdx))))
                 (tc:draw-duct-support supPt ang halfW fac supCnt)))
             (setq i (1+ i)))
 
@@ -460,17 +475,12 @@
       (tc:show-report "MEP - Power System, Trafo, Genset & Petir" lines '("Sistem Elektrikal" "Kapasitas" "Satuan") rows "MEP_Power_System")))
   (princ))
 
-;;; ---------- 5. TC_MEPROUTE: Continuous Pipe Auto-Router + Fitting & Support
-(defun tc:pipe-elbow-collar (pt a1 a2 halfOD fac / colW p1L p1R p2L p2R)
-  ;; Gambar collar sambungan elbow di titik belok
-  (setq colW (* halfOD 1.25))
-  (foreach ang (list a1 a2)
-    (setq p1L (list (+ (car pt) (* (- (sin ang)) colW)) (+ (cadr pt) (* (cos ang) colW)))
-          p1R (list (- (car pt) (* (- (sin ang)) colW)) (- (cadr pt) (* (cos ang) colW)))
-          p2L (polar p1L ang (* 30.0 fac))
-          p2R (polar p1R ang (* 30.0 fac)))
-    (tc:add-line p1L p1R "TCAD_PIPE_FIT")
-    (tc:add-line p2L p2R "TCAD_PIPE_FIT")))
+;;; ---------- 5. TC_MEPROUTE: Continuous Pipe Auto-Router + Curved Elbow + Tee/Wye
+(defun tc:pipe-socket-line (pt ang colW lay / nx ny)
+  (setq nx (* (- (sin ang)) colW)
+        ny (* (cos ang) colW))
+  (tc:add-line (list (+ (car pt) nx) (+ (cadr pt) ny))
+               (list (- (car pt) nx) (- (cadr pt) ny)) lay))
 
 (defun tc:pipe-draw-branch (pt ang kind halfOD fac / wArm pA pB pC)
   ;; Gambar symbol fitting Tee / Wye 45 di titik percabangan
@@ -480,9 +490,9 @@
         pC (list (- (car pA) (* (- (sin ang)) wArm)) (- (cadr pA) (* (cos ang) wArm))))
   (tc:add-line pB pC "TCAD_PIPE_FIT")
   (tc:add-circle pt (* halfOD 1.15) "TCAD_PIPE_FIT")
-  (tc:add-text (list (+ (car pt) (* (- (sin ang)) (* 110.0 fac)))
-                     (+ (cadr pt) (* (cos ang) (* 110.0 fac))))
-    kind (max (* 65.0 fac) (* 0.5 halfOD)) "MC" "TCAD_PIPE_TXT"))
+  (tc:add-text-rot
+    (polar pt (+ ang (* 0.5 (tc:pi))) (* halfOD 2.2))
+    kind (max (* 55.0 fac) (* 0.55 halfOD)) ang "TCAD_PIPE_TXT"))
 
 (defun tc:pipe-draw-support (pt ang halfOD fac idx / nx ny wArm pL pR)
   (setq nx (- (sin ang)) ny (cos ang)
@@ -490,28 +500,28 @@
         pL (list (+ (car pt) (* nx wArm)) (+ (cadr pt) (* ny wArm)))
         pR (list (- (car pt) (* nx wArm)) (- (cadr pt) (* ny wArm))))
   (tc:add-line pL pR "TCAD_MEP_SUPPORT")
-  (tc:add-circle pL (* 22.0 fac) "TCAD_MEP_SUPPORT")
-  (tc:add-circle pR (* 22.0 fac) "TCAD_MEP_SUPPORT")
+  (tc:add-circle pL (* 20.0 fac) "TCAD_MEP_SUPPORT")
+  (tc:add-circle pR (* 20.0 fac) "TCAD_MEP_SUPPORT")
   (tc:add-text (list (+ (car pL) (* nx (* 55.0 fac))) (+ (cadr pL) (* ny (* 55.0 fac))))
-    (strcat "P" (itoa idx)) (max (* 55.0 fac) (* 0.4 halfOD)) "MC" "TCAD_MEP_SUPTXT"))
+    (strcat "P" (itoa idx)) (max (* 50.0 fac) (* 0.5 halfOD)) "MC" "TCAD_MEP_SUPTXT"))
 
 (defun c:TC_MEPROUTE ( / *error* mats dns matIdx dnIdx mode uIdx supSpM
-                         m d matName dn od fac halfOD
+                         m d matName dn od fac halfOD rcPipe
                          totLen elb90 elb45 nTee nWye supCnt
-                         keepRouting branchMode pts p pt i p1 p2 segL ang nx ny mid dSup supPt
-                         a1 a2 diffAng barLen btg lines rows fn id act)
+                         keepRouting branchMode pts p pt i j bends bd
+                         p1 p2 segL ang nx ny mid dSup supPt
+                         barLen btg lines rows fn id act)
   (defun *error* (msg)
     (if (not (wcmatch (strcase (if msg msg "")) "*CANCEL*,*QUIT*,*EXIT*"))
       (princ (strcat "\nTC_MEPROUTE error: " msg)))
     (princ))
 
-  ;; (nama panjang_per_batang_m)
   (setq mats '(("PVC-DWV" 4.0) ("PVC Sch40" 4.0) ("PPR PN20" 4.0)
                ("HDPE PN10" 6.0) ("GI / Galvanized" 6.0) ("Black Steel" 6.0) ("Copper Type L" 6.0))
         dns  '((15 21.3 1.8) (20 26.9 1.8) (25 33.7 1.8) (32 42.4 2.4) (40 48.3 2.4)
                (50 60.3 2.4) (65 76.1 3.0) (80 88.9 3.0) (100 114.3 3.0)
                (125 139.7 3.6) (150 168.3 3.6) (200 219.1 3.6) (250 273.0 3.6) (300 323.9 3.6))
-        matIdx 0 dnIdx 8 mode "1" uIdx (tc:unit-guess) supSpM 3.0)
+        matIdx 1 dnIdx 8 mode "1" uIdx (tc:unit-guess) supSpM 3.0)
 
   (defun tc:pr-sync ( / recSp)
     (setq recSp (caddr (nth dnIdx dns)))
@@ -519,15 +529,15 @@
 
   (setq fn
     (tc:dcl-write
-      '("tc_meproute : dialog { label = \"[THOMAS-CAD MEP] Continuous Pipe Auto-Router + Fitting & Support\";"
+      '("tc_meproute : dialog { label = \"[THOMAS-CAD MEP] Continuous Pipe Auto-Router (Curved Elbow)\";"
         " : popup_list { key = \"mat\"; label = \"Material Pipa\"; edit_width = 24; }"
-        " : popup_list { key = \"dn\"; label = \"Ukuran DN (mm)\"; edit_width = 14; }"
+        " : popup_list { key = \"dn\"; label = \"Ukuran DN (mm)\"; edit_width = 16; }"
         " : edit_box { key = \"sp\"; label = \"Jarak Support Standar (m)\"; edit_width = 10; }"
         " : popup_list { key = \"unit\"; label = \"Satuan Gambar CAD\"; edit_width = 18; }"
         " : boxed_radio_row { label = \"Draw Mode\";"
         "  : radio_button { key = \"m0\"; label = \"Single Line\"; }"
         "  : radio_button { key = \"m1\"; label = \"Double Line\"; } }"
-        " : text { label = \"Otomatis pasang Elbow di belokan, Tee/Wye di cabang, & Pipe Support.\"; }"
+        " : text { label = \"Otomatis pasang Curved Elbow R=2.0*OD di belokan, Tee/Wye, & Support.\"; }"
         " ok_cancel; }")))
   (setq id (load_dialog fn))
   (if (and (> id 0) (new_dialog "tc_meproute" id))
@@ -554,6 +564,7 @@
             dn (car d) od (cadr d)
             fac (/ 0.001 (tc:unit-factor uIdx))
             halfOD (* 0.5 od fac)
+            rcPipe (* 2.0 od fac) ; Long-Radius Elbow R = 2.0 * OD
             totLen 0.0 elb90 0 elb45 0 nTee 0 nWye 0 supCnt 0
             keepRouting t branchMode nil)
       (tc:ensure-layer "TCAD_PIPE" 7)
@@ -582,47 +593,62 @@
               (progn
                 (setq nWye (1+ nWye))
                 (tc:pipe-draw-branch (nth 0 pts) (angle (nth 0 pts) (nth 1 pts)) "WYE45" halfOD fac)))
+
+            ;; Hitung semua belokan curved elbow (R = 2.0 * OD)
+            (setq bends nil j 1)
+            (repeat (max 0 (- (length pts) 2))
+              (setq bd (tc:bend-arc-data (nth (1- j) pts) (nth j pts) (nth (1+ j) pts) rcPipe)
+                    bends (append bends (list bd))
+                    j (1+ j)))
+            ;; Gambar tiap curved elbow + socket
+            (setq j 1)
+            (foreach bd bends
+              (if bd
+                (progn
+                  (tc:add-arc (nth 2 bd) (nth 3 bd) (nth 4 bd) (nth 5 bd) "TCAD_PIPE_CL")
+                  (if (= mode "1")
+                    (progn
+                      (tc:add-arc (nth 2 bd) (+ (nth 3 bd) halfOD) (nth 4 bd) (nth 5 bd) "TCAD_PIPE_FIT")
+                      (tc:add-arc (nth 2 bd) (max (* 0.1 halfOD) (- (nth 3 bd) halfOD)) (nth 4 bd) (nth 5 bd) "TCAD_PIPE_FIT")
+                      (tc:pipe-socket-line (nth 0 bd) (angle (nth (1- j) pts) (nth j pts)) (* halfOD 1.15) "TCAD_PIPE_FIT")
+                      (tc:pipe-socket-line (nth 1 bd) (angle (nth j pts) (nth (1+ j) pts)) (* halfOD 1.15) "TCAD_PIPE_FIT")))
+                  (if (> (nth 6 bd) 60.0)
+                    (setq elb90 (1+ elb90))
+                    (setq elb45 (1+ elb45)))))
+              (setq j (1+ j)))
+
+            ;; Gambar segmen lurus ter-trim di T1 & T2
             (setq i 0)
             (repeat (1- (length pts))
-              (setq p1 (nth i pts)
-                    p2 (nth (1+ i) pts)
-                    segL (* (distance p1 p2) (tc:unit-factor uIdx))
+              (setq p1 (if (and (> i 0) (nth (1- i) bends)) (nth 1 (nth (1- i) bends)) (nth i pts))
+                    p2 (if (and (< i (- (length pts) 2)) (nth i bends)) (nth 0 (nth i bends)) (nth (1+ i) pts))
+                    segL (* (distance (nth i pts) (nth (1+ i) pts)) (tc:unit-factor uIdx))
                     totLen (+ totLen segL)
-                    ang (angle p1 p2)
+                    ang (angle (nth i pts) (nth (1+ i) pts))
                     nx (* (- (sin ang)) halfOD)
                     ny (* (cos ang) halfOD)
                     mid (list (* 0.5 (+ (car p1) (car p2))) (* 0.5 (+ (cadr p1) (cadr p2)))))
-              (tc:add-line p1 p2 "TCAD_PIPE_CL")
-              (if (= mode "1")
-                (tc:add-lwpoly
-                  (list (list (+ (car p1) nx) (+ (cadr p1) ny))
-                        (list (+ (car p2) nx) (+ (cadr p2) ny))
-                        (list (- (car p2) nx) (- (cadr p2) ny))
-                        (list (- (car p1) nx) (- (cadr p1) ny)))
-                  t "TCAD_PIPE"))
-              (tc:add-text mid
-                (strcat matName " DN" (itoa dn) " L=" (tc:fmt segL 2) "m")
-                (max (* 0.6 halfOD) (* 75.0 fac)) "MC" "TCAD_PIPE_TXT")
-              ;; Elbow otomatis di titik belok
-              (if (> i 0)
+              (if (> (distance p1 p2) 1e-4)
                 (progn
-                  (setq a1 (angle (nth (1- i) pts) p1)
-                        a2 ang
-                        diffAng (abs (- a2 a1)))
-                  (if (> diffAng (tc:pi)) (setq diffAng (- (* 2.0 (tc:pi)) diffAng)))
-                  (if (> diffAng 0.1)
-                    (progn
-                      (tc:pipe-elbow-collar p1 (+ a1 (tc:pi)) a2 halfOD fac)
-                      (if (> diffAng 1.05) ; > 60 deg -> Elbow 90, else Elbow 45
-                        (setq elb90 (1+ elb90))
-                        (setq elb45 (1+ elb45)))))))
+                  (tc:add-line p1 p2 "TCAD_PIPE_CL")
+                  (if (= mode "1")
+                    (tc:add-lwpoly
+                      (list (list (+ (car p1) nx) (+ (cadr p1) ny))
+                            (list (+ (car p2) nx) (+ (cadr p2) ny))
+                            (list (- (car p2) nx) (- (cadr p2) ny))
+                            (list (- (car p1) nx) (- (cadr p1) ny)))
+                      t "TCAD_PIPE"))))
+              (tc:add-text-rot
+                (polar mid (+ ang (* 0.5 (tc:pi))) (* halfOD 1.9))
+                (strcat matName " DN" (itoa dn) " L=" (tc:fmt segL 2) "m")
+                (max (* 0.55 halfOD) (* 65.0 fac)) ang "TCAD_PIPE_TXT")
               ;; Pipe Support otomatis
               (if (> segL 0.6)
                 (progn
                   (setq dSup 0.45)
                   (while (< dSup (- segL 0.25))
                     (setq supCnt (1+ supCnt)
-                          supPt (polar p1 ang (/ dSup (tc:unit-factor uIdx))))
+                          supPt (polar (nth i pts) ang (/ dSup (tc:unit-factor uIdx))))
                     (tc:pipe-draw-support supPt ang halfOD fac supCnt)
                     (setq dSup (+ dSup supSpM)))))
               (setq i (1+ i)))))
@@ -639,14 +665,14 @@
                 lines (list (strcat "Pipa " matName " DN" (itoa dn) " (OD " (tc:fmt od 1) " mm)  |  Jarak Support: " (tc:fmt supSpM 1) " m")
                             "----------------------------------------------------------------"
                             (strcat "Panjang Total Pipa  : " (tc:fmt totLen 2) " m'  (" (itoa btg) " btg @" (tc:fmt barLen 0) "m)")
-                            (strcat "Elbow 90 deg        : " (itoa elb90) " bh")
+                            (strcat "Elbow 90 deg (LR)   : " (itoa elb90) " bh")
                             (strcat "Elbow 45 deg        : " (itoa elb45) " bh")
                             (strcat "Tee Cabang          : " (itoa nTee) " bh")
                             (strcat "Wye 45 deg Cabang   : " (itoa nWye) " bh")
                             (strcat "Pipe Hanger/Clamp   : " (itoa supCnt) " set  (Rod M10: " (itoa (tc:ceil (/ (* supCnt 1.5) 3.0))) " btg @3m | Dynabolt: " (itoa supCnt) " bh)"))
                 rows (list (list (strcat "Pipa " matName " DN" (itoa dn)) (tc:fmt totLen 2) "m'")
                            (list (strcat "Pipa Batangan (@" (tc:fmt barLen 0) "m)") (itoa btg) "btg")
-                           (list "Elbow 90 deg" (itoa elb90) "bh")
+                           (list "Elbow 90 deg (LR)" (itoa elb90) "bh")
                            (list "Elbow 45 deg" (itoa elb45) "bh")
                            (list "Tee Cabang" (itoa nTee) "bh")
                            (list "Wye 45 deg Cabang" (itoa nWye) "bh")
@@ -654,6 +680,69 @@
                            (list "Longdrat M10 (@3m)" (itoa (tc:ceil (/ (* supCnt 1.5) 3.0))) "btg")
                            (list "Dynabolt M10" (itoa supCnt) "bh")))
           (tc:show-report "MEP - BOM Pipe Auto-Routing" lines '("Item Material" "Jumlah" "Satuan") rows "MEP_Pipe_Route_BOM")))))
+  (princ))
+
+;;; ---------- 6. TC_MEPPUMP: Pump Head, kW & NPSHa Calculator ----
+(defun c:TC_MEPPUMP ( / *error* qLpm hStat hFric hResid effPct suctLift
+                        qM3s qM3h tdh hydKw shaftKw motKw npsha statusN
+                        lines rows fn id act)
+  (defun *error* (msg)
+    (if (not (wcmatch (strcase (if msg msg "")) "*CANCEL*,*QUIT*,*EXIT*"))
+      (princ (strcat "\nTC_MEPPUMP error: " msg)))
+    (princ))
+
+  (setq qLpm 250.0 hStat 24.0 hFric 6.5 hResid 15.0 effPct 65.0 suctLift 2.0)
+  (setq fn
+    (tc:dcl-write
+      '("tc_meppump : dialog { label = \"[THOMAS-CAD MEP] Pump TDH, Daya Motor & NPSHa Cavitation\";"
+        " : edit_box { key = \"q\"; label = \"Debit Pompa Q (LPM)\"; edit_width = 12; }"
+        " : edit_box { key = \"hs\"; label = \"Static Head / Beda Tinggi (m)\"; edit_width = 12; }"
+        " : edit_box { key = \"hf\"; label = \"Friction + Fitting Loss (m)\"; edit_width = 12; }"
+        " : edit_box { key = \"hr\"; label = \"Residual Pressure Head (m, 1 bar=10.2m)\"; edit_width = 12; }"
+        " : edit_box { key = \"eff\"; label = \"Efisiensi Pompa (%)\"; edit_width = 12; }"
+        " : edit_box { key = \"sl\"; label = \"Suction Lift + Loss Hisap (m, - jika flooded)\"; edit_width = 12; }"
+        " ok_cancel; }")))
+  (setq id (load_dialog fn))
+  (if (and (> id 0) (new_dialog "tc_meppump" id))
+    (progn
+      (set_tile "q" (tc:fmt qLpm 1)) (set_tile "hs" (tc:fmt hStat 1))
+      (set_tile "hf" (tc:fmt hFric 1)) (set_tile "hr" (tc:fmt hResid 1))
+      (set_tile "eff" (tc:fmt effPct 1)) (set_tile "sl" (tc:fmt suctLift 1))
+      (action_tile "accept"
+        "(setq qLpm (max 1.0 (tc:num (get_tile \"q\") 250.0)) hStat (max 0.0 (tc:num (get_tile \"hs\") 24.0)) hFric (max 0.0 (tc:num (get_tile \"hf\") 6.5)) hResid (max 0.0 (tc:num (get_tile \"hr\") 15.0)) effPct (tc:clamp (tc:num (get_tile \"eff\") 65.0) 20.0 95.0) suctLift (tc:num (get_tile \"sl\") 2.0))(done_dialog 1)")
+      (action_tile "cancel" "(done_dialog 0)")
+      (setq act (start_dialog))))
+  (tc:dcl-cleanup id fn)
+
+  (if (= act 1)
+    (progn
+      (setq qM3s (/ qLpm 60000.0)
+            qM3h (/ (* qLpm 60.0) 1000.0)
+            tdh  (+ hStat hFric hResid)
+            hydKw (/ (* qM3h tdh 9.81) 3600.0)
+            shaftKw (/ hydKw (/ effPct 100.0))
+            motKw (* shaftKw 1.15) ; +15% motor margin
+            ;; Atmosfer 10.33m - Pv(30C ~0.43m) - suction lift/loss
+            npsha (- 10.33 0.43 suctLift)
+            statusN (cond ((>= npsha 4.0) "AMAN (Bebas Kavitasi)")
+                          ((>= npsha 2.5) "HATI-HATI (Cek NPSHr Pabrikan)")
+                          (t "RISIKO KAVITASI! Gunakan Flooded Suction")))
+      (setq lines
+        (list (strcat "Debit : " (tc:fmt qLpm 1) " LPM  (" (tc:fmt qM3h 2) " m3/h | " (tc:fmt (* qM3s 1000.0) 2) " L/s)")
+              "----------------------------------------------------------------"
+              (strcat "Total Dynamic Head (TDH) : " (tc:fmt tdh 2) " m  (" (tc:fmt (/ tdh 10.2) 2) " bar)")
+              (strcat "Hydraulic Power          : " (tc:fmt hydKw 2) " kW")
+              (strcat "Shaft Power (eff " (tc:fmt effPct 0) "%)    : " (tc:fmt shaftKw 2) " kW")
+              (strcat "Rekomendasi Motor (+15%) : " (tc:fmt motKw 2) " kW  (~" (tc:fmt (* motKw 1.341) 1) " HP)")
+              (strcat "NPSHa (30 deg C)         : " (tc:fmt npsha 2) " m  -> " statusN)))
+      (setq rows
+        (list (list "Debit Pompa" (tc:fmt qLpm 1) "LPM")
+              (list "Total Dynamic Head (TDH)" (tc:fmt tdh 2) "m")
+              (list "Tekanan Ekuivalen" (tc:fmt (/ tdh 10.2) 2) "bar")
+              (list "Shaft Power" (tc:fmt shaftKw 2) "kW")
+              (list "Motor Rekomendasi (+15%)" (tc:fmt motKw 2) "kW")
+              (list "NPSHa" (tc:fmt npsha 2) statusN)))
+      (tc:show-report "MEP - Pump TDH, Daya & NPSHa" lines '("Parameter" "Nilai" "Satuan") rows "MEP_Pump_Calc")))
   (princ))
 
 (princ)

@@ -1160,6 +1160,7 @@
            (bpg:add-sub pop "Quantity Surveyor"
              '(("Analisa Harga Satuan AHS SNI (TC_QSAHS)" "TC_QSAHS" "AHSP SNI/PUPR: Upah, Bahan, Koefisien & Profit")
                ("Generator BOQ, BOM & RAB (TC_QSRAB)" "TC_QSRAB" "Buat tabel BOQ/RAB multi-divisi + PPN 11% + ambil volume CAD")
+               ("Master Auto-BOM Seluruh Gambar (TC_AUTOBOM)" "TC_AUTOBOM" "Scan otomatis seluruh objek Duct, Pipa, Support, Lampu, Sprinkler, Dinding & Area")
                ("Komposisi Beton SNI 7394 + Ritase (TC_MIXDESIGN)" "TC_MIXDESIGN" "K-100 s.d. K-500: semen, pasir, split, air, admixture, truk & kawat bendrat")
                ("Bar Bending Schedule / BBS (TC_BBS)" "TC_BBS" "Rekap tekukan besi BS 8666/SNI + preview bentuk & tabel CAD/CSV")
                nil
@@ -1178,6 +1179,7 @@
                ("Pondasi Telapak / Footing (TC_STFOOT)" "TC_STFOOT" "Ukuran footing, tegangan tanah, pons & tulangan")
                ("Bore Pile / Tiang Pancang & Cap (TC_STPILE)" "TC_STPILE" "Jumlah tiang, efisiensi kelompok, pile cap & gambar denah")
                ("Dinding Penahan Tanah (TC_STRET)" "TC_STRET" "Retaining wall Rankine: cek guling, geser & tegangan tanah")
+               ("Gaya Geser Gempa SNI 1726 (TC_STSEIS)" "TC_STSEIS" "Hitung SDS, SD1, KDS, Periode Ta, Cs & Base Shear V")
                nil
                ("Berat Baja Profil & Rebar (TC_STSTEEL)" "TC_STSTEEL" "WF, H-Beam, UNP, Siku, Hollow & Rebar D8-D32")
                ("Bar Bending Schedule / BBS (TC_BBS)" "TC_BBS" "Rekap tekukan besi BS 8666/SNI + preview bentuk & tabel CAD/CSV")
@@ -1200,6 +1202,7 @@
                ("Pipe & Fittings Library (TC_PIPEFIT)" "TC_PIPEFIT" "10 gambar fitting pipa OD/ID + auto-draw Single/Double line")
                ("Continuous Pipe Auto-Router (TC_MEPROUTE)" "TC_MEPROUTE" "Routing pipa kontinu + Elbow otomatis, Tee/Wye cabang & Support")
                ("Pipe Sizing Hazen-Williams (TC_MEPPIPE)" "TC_MEPPIPE" "Ukuran DN pipa, kecepatan & headloss air bersih/chiller")
+               ("Pump TDH, Daya & NPSHa (TC_MEPPUMP)" "TC_MEPPUMP" "Hitung TDH, kW/HP motor pompa & cek kavitasi NPSHa")
                ("Plumbing, Tangki, Pompa & STP (TC_MEPPLUMB)" "TC_MEPPLUMB" "WSFU/DFU, Hunter, GWT, Roof Tank, Pompa, STP & Air Hujan")
                ("Proteksi Kebakaran NFPA/SNI (TC_MEPFIRE)" "TC_MEPFIRE" "Sprinkler grid, Fire Pump, Reservoir, Hydrant & APAR")
                nil
@@ -1224,5 +1227,5 @@
 (vl-catch-all-apply 'bpg:menu-init)
 (vl-catch-all-apply 'bpg:autoupdate)
 
-(princ "\n[THOMAS-CAD v5.0] Ribbon + Menu + Pipe/Duct Router + Daftar Gambar + QS/RAB/AHS + BBS + TOM dimuat.")
+(princ "\n[THOMAS-CAD v5.1] Ribbon + Curved Elbow Router + Gempa SNI 1726 + Auto-BOM + AHS/RAB + TOM dimuat.")
 (princ)

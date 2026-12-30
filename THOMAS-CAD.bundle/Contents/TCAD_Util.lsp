@@ -17,6 +17,11 @@
 (defun tc:log10 (x)
   (if (<= x 0.0) 0.0 (/ (log x) (log 10.0))))
 
+(defun tc:div (a b def)
+  (if (or (not b) (equal (float b) 0.0 1e-12))
+    (if def def 0.0)
+    (/ (float a) (float b))))
+
 (defun tc:ceil (x / i)
   (setq i (fix x))
   (if (> x i) (1+ i) i))
@@ -128,6 +133,68 @@
           (cons 8 lay)
           (cons 10 (list (car pt) (cadr pt) 0.0))
           (cons 40 (float rad)))))
+
+(defun tc:add-arc (cen rad aStart aEnd lay)
+  (if (> rad 1e-6)
+    (entmakex
+      (list (cons 0 "ARC")
+            (cons 8 lay)
+            (cons 10 (list (car cen) (cadr cen) 0.0))
+            (cons 40 (float rad))
+            (cons 50 (float aStart))
+            (cons 51 (float aEnd))))))
+
+(defun tc:add-text-rot (pt str ht ang lay / a)
+  ;; Teks center-middle yang selalu terbaca dari kiri ke kanan
+  (setq a (rem ang (* 2.0 (tc:pi))))
+  (if (< a 0.0) (setq a (+ a (* 2.0 (tc:pi)))))
+  (if (and (> a (* 0.5 (tc:pi))) (<= a (* 1.5 (tc:pi))))
+    (setq a (+ a (tc:pi))))
+  (entmakex
+    (list (cons 0 "TEXT")
+          (cons 8 lay)
+          (cons 10 (list (car pt) (cadr pt) 0.0))
+          (cons 11 (list (car pt) (cadr pt) 0.0))
+          (cons 40 (float ht))
+          (cons 1 str)
+          (cons 50 (float a))
+          (cons 72 1)
+          (cons 73 2))))
+
+(defun tc:bend-arc-data (p1 V p2 Rc / a1 a2 u1x u1y u2x u2y cross dot theta tanHalf tSet maxT T1 T2 C aS aE)
+  ;; Hitung geometri elbow melengkung (radius Rc) pada belokan p1 -> V -> p2
+  (setq a1 (angle p1 V)
+        a2 (angle V p2)
+        u1x (cos a1) u1y (sin a1)
+        u2x (cos a2) u2y (sin a2)
+        cross (- (* u1x u2y) (* u1y u2x))
+        dot (tc:clamp (+ (* u1x u2x) (* u1y u2y)) -0.999999 0.999999))
+  (if (< (abs cross) 1e-3)
+    nil
+    (progn
+      (setq theta (atan (sqrt (max 0.0 (- 1.0 (* dot dot)))) dot)
+            tanHalf (tc:tan (* 0.5 theta)))
+      (if (< (abs tanHalf) 1e-5)
+        nil
+        (progn
+          (setq tSet (* Rc tanHalf)
+                maxT (* 0.42 (min (distance p1 V) (distance V p2))))
+          (if (> tSet maxT)
+            (setq tSet maxT
+                  Rc (/ tSet tanHalf)))
+          (if (< Rc 1e-4)
+            nil
+            (progn
+              (setq T1 (polar V (+ a1 (tc:pi)) tSet)
+                    T2 (polar V a2 tSet))
+              (if (> cross 0.0)
+                (setq C  (polar T1 (+ a1 (* 0.5 (tc:pi))) Rc)
+                      aS (angle C T1)
+                      aE (angle C T2))
+                (setq C  (polar T1 (- a1 (* 0.5 (tc:pi))) Rc)
+                      aS (angle C T2)
+                      aE (angle C T1)))
+              (list T1 T2 C Rc aS aE (* (/ theta (tc:pi)) 180.0)))))))))
 
 (defun tc:add-text (pt str ht just lay / h v aln)
   ;; just: "L", "C", "M", "MC"
