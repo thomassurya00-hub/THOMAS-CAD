@@ -1,14 +1,14 @@
 {
-    "version":  "4.1.1",
+    "version":  "5.0.0",
     "baseUrl":  "https://raw.githubusercontent.com/thomassurya00-hub/THOMAS-CAD/main/THOMAS-CAD.bundle",
     "files":  [
                   {
                       "path":  "PackageContents.xml",
-                      "sha256":  "dafc0675b7ea09825888a4111a5069251b37876ecbfd143c09d371442b2d07e4"
+                      "sha256":  "bb6dadfa6009dcb59add8eabac991ce27028e80a8cc2acb9532d83257927ae95"
                   },
                   {
                       "path":  "Contents/BPG.lsp",
-                      "sha256":  "b213c220baa88b154a3442683521483c37a379f09f100d12b546ba891c6fca26"
+                      "sha256":  "8af96339aa1766def538708fa922ed3b47cbc28624759ea695b7e6233da216c7"
                   },
                   {
                       "path":  "Contents/TCAD_Util.lsp",
@@ -24,7 +24,7 @@
                   },
                   {
                       "path":  "Contents/TCAD_QS.lsp",
-                      "sha256":  "1584f9b11bf9ab2972f2e6cfb9e59f4fb1e20cbc599b9258d16b804f221cb2a6"
+                      "sha256":  "5dd7588db79e1f000669bbc0623ae8e131ea41c61b9eaf1ed6b16efd88080e24"
                   },
                   {
                       "path":  "Contents/TCAD_QSRAB.lsp",
@@ -36,23 +36,27 @@
                   },
                   {
                       "path":  "Contents/TCAD_ARC.lsp",
-                      "sha256":  "7056feb3957d48272986f6cf99e078a154d0ddf54e3c0f93ce6d2c82608396fb"
+                      "sha256":  "789a15e31ac73c1ba0525fa6f0a0c9b793854e8d87f7c52575376e000e6d8d7b"
                   },
                   {
                       "path":  "Contents/TCAD_MEP.lsp",
-                      "sha256":  "e342111b97e835df257c62322a4f675b52aa0a834ee84afcdc340b8962158bf8"
+                      "sha256":  "1129d942844fa920da41a40b02f8e6edf38b0871eefce289a2d78645cfb28af6"
                   },
                   {
                       "path":  "Contents/TCAD_MEP2.lsp",
-                      "sha256":  "e504f142aab049514edf76936c68c6ed199dbd007f4885de534e3c01c07bb97d"
+                      "sha256":  "fceb3710554ee4d83ee39fac1797b125292a07bb71695345bf997b07b47a86ab"
+                  },
+                  {
+                      "path":  "Contents/TCAD_TOOLS.lsp",
+                      "sha256":  "9ed3e009d7869976a66f584e1074d59b523d3cc3e7a758cd32acbfc1734ebdd2"
                   },
                   {
                       "path":  "Contents/THOMAS-CAD.Ribbon.Net48.dll",
-                      "sha256":  "5457e553b529b517aedcdaedd80548723b9576217fb0f58ced055242693e8bfa"
+                      "sha256":  "d444a5a7f878ebb42e0d2f59eb985e0b44e8aaea45d818ced8b39299a5e0c13a"
                   },
                   {
                       "path":  "Contents/THOMAS-CAD.Ribbon.Net8.dll",
-                      "sha256":  "c1e733de83d5fed47dee5608b170c2107ffc9613f09cd82148a706e7d4c906ec"
+                      "sha256":  "a4d8c106ffed09ae2a0281581f31c7fa61f506d0f99d7cd4c891caeb3c241c9b"
                   },
                   {
                       "path":  "Contents/updater.ps1",

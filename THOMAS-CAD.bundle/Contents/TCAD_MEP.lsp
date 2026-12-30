@@ -53,70 +53,109 @@
     (setq i (1+ i)))
   (* 50.0 (tc:ceil (/ (* 0.5 (+ lo hi)) 50.0))))
 
-;;; ---------- 1. HVAC Duct Calculator (ASHRAE Equal Friction) ----
-(defun c:TC_MEPDUCT ( / *error* qVal qUnit dpTarget ductH ductLen uIdx doDraw
+;;; Solve debit udara qM3s dari diameter ekuivalen De (m) & target Pa/m
+(defun tc:solve-duct-q (deM targetDp / lo hi mid dp i)
+  (setq lo 0.001 hi 100.0 i 0)
+  (repeat 34
+    (setq mid (* 0.5 (+ lo hi))
+          dp (tc:air-dp mid deM))
+    (if (< dp targetDp)
+      (setq lo mid)
+      (setq hi mid))
+    (setq i (1+ i)))
+  (* 0.5 (+ lo hi)))
+
+;;; ---------- 1. HVAC Duct Calculator (2-Arah + Auto-Routing) ----
+(defun c:TC_MEPDUCT ( / *error* calcMode qVal qUnit dpTarget ductW ductH ductLen uIdx doDraw
                         qM3s qLs qCfm qM3h deM deMm wMm hMm deActMm
                         areaRect velMs velFpm vpPa dpAct dpTotPa dpTotIn
                         bjls maxSide statusV lines rows fn id act
-                        p1 p2 ang dx dy nx ny halfW fac mid)
+                        p1 p2 ang nx ny halfW fac mid)
   (defun *error* (msg)
     (if (not (wcmatch (strcase (if msg msg "")) "*CANCEL*,*QUIT*,*EXIT*"))
       (princ (strcat "\nTC_MEPDUCT error: " msg)))
     (princ))
 
-  (setq qVal 1200.0 qUnit 0 dpTarget 0.80 ductH 350.0 ductLen 20.0
-        uIdx (tc:unit-guess) doDraw "1")
+  (setq calcMode 0 qVal 1200.0 qUnit 0 dpTarget 0.80
+        ductW (cond (*tc-duct-w*) (500.0))
+        ductH (cond (*tc-duct-h*) (350.0))
+        ductLen 20.0 uIdx (tc:unit-guess) doDraw "0")
   (setq fn
     (tc:dcl-write
-      '("tc_mepduct : dialog { label = \"[THOMAS-CAD MEP] HVAC Duct Calculator (ASHRAE Equal Friction)\";"
+      '("tc_mepduct : dialog { label = \"[THOMAS-CAD MEP] HVAC Duct Calculator 2-Arah (ASHRAE)\";"
         " : image { key = \"prev\"; width = 44; height = 5; fixed_height = true; color = 250; }"
-        " : boxed_column { label = \"Parameter Aliran Udara\";"
+        " : popup_list { key = \"cmode\"; label = \"Mode Hitung\"; }"
+        " : boxed_column { label = \"Input Debit / Ukuran Duct\";"
         "  : edit_box { key = \"q\"; label = \"Debit Udara (Q)\"; edit_width = 12; }"
         "  : popup_list { key = \"qu\"; label = \"Satuan Debit\"; }"
+        "  : edit_box { key = \"dw\"; label = \"Lebar Duct P/W (mm)\"; edit_width = 12; }"
+        "  : edit_box { key = \"dh\"; label = \"Tinggi Duct L/H (mm, 0=auto)\"; edit_width = 12; }"
         "  : edit_box { key = \"dp\"; label = \"Target Friction (Pa/m)\"; edit_width = 12; }"
-        "  : edit_box { key = \"dh\"; label = \"Tinggi Duct H (mm, 0=rasio 1.5:1)\"; edit_width = 12; }"
         "  : edit_box { key = \"dl\"; label = \"Panjang Lurus Duct (m)\"; edit_width = 12; } }"
-        " : boxed_column { label = \"Gambar Otomatis\";"
+        " : boxed_column { label = \"Gambar & Routing\";"
         "  : popup_list { key = \"unit\"; label = \"Satuan Gambar CAD\"; }"
-        "  : toggle { key = \"draw\"; label = \"Gambar duct double-line + label ukuran di CAD\"; } }"
-        " ok_cancel; }")))
+        "  : toggle { key = \"draw\"; label = \"Gambar 1 segmen duct double-line di CAD\"; } }"
+        " : row {"
+        "  : button { key = \"accept\"; label = \"Hitung\"; is_default = true; }"
+        "  : button { key = \"route\"; label = \"Hitung & Lanjut Routing >\"; }"
+        "  : button { key = \"cancel\"; label = \"Tutup\"; is_cancel = true; } } }")))
   (setq id (load_dialog fn))
+
+  (defun tc:duct-sync ()
+    (mode_tile "q"  (if (= calcMode 0) 0 1))
+    (mode_tile "qu" (if (= calcMode 0) 0 1))
+    (mode_tile "dw" (if (= calcMode 1) 0 1)))
+
   (if (and (> id 0) (new_dialog "tc_mepduct" id))
     (progn
+      (tc:dcl-fill "cmode" '("Input Debit (CFM/CMH/L-s) -> Ukuran Duct WxH"
+                             "Input Ukuran Duct WxH (mm) -> CFM, CMH & L/s"))
       (tc:dcl-fill "qu" '("CFM (ft3/min)" "L/s (liter/detik)" "m3/h (CMH)"))
       (tc:dcl-fill "unit" '("Millimeter (mm)" "Centimeter (cm)" "Meter (m)"))
       (tc:preview-duct "prev")
+      (set_tile "cmode" (itoa calcMode))
       (set_tile "q" (tc:fmt qVal 1)) (set_tile "qu" (itoa qUnit))
-      (set_tile "dp" (tc:fmt dpTarget 2)) (set_tile "dh" (tc:fmt ductH 0))
-      (set_tile "dl" (tc:fmt ductLen 1)) (set_tile "unit" (itoa uIdx))
-      (set_tile "draw" doDraw)
+      (set_tile "dw" (tc:fmt ductW 0)) (set_tile "dh" (tc:fmt ductH 0))
+      (set_tile "dp" (tc:fmt dpTarget 2)) (set_tile "dl" (tc:fmt ductLen 1))
+      (set_tile "unit" (itoa uIdx)) (set_tile "draw" doDraw)
+      (tc:duct-sync)
+      (action_tile "cmode" "(setq calcMode (atoi $value))(tc:duct-sync)")
       (action_tile "accept"
-        "(setq qVal (max 1.0 (tc:num (get_tile \"q\") 1200.0)) qUnit (atoi (get_tile \"qu\")) dpTarget (max 0.1 (tc:num (get_tile \"dp\") 0.8)) ductH (max 0.0 (tc:num (get_tile \"dh\") 0.0)) ductLen (max 0.1 (tc:num (get_tile \"dl\") 10.0)) uIdx (atoi (get_tile \"unit\")) doDraw (get_tile \"draw\"))(done_dialog 1)")
+        "(setq calcMode (atoi (get_tile \"cmode\")) qVal (max 1.0 (tc:num (get_tile \"q\") 1200.0)) qUnit (atoi (get_tile \"qu\")) ductW (max 100.0 (tc:num (get_tile \"dw\") 500.0)) ductH (max 0.0 (tc:num (get_tile \"dh\") 350.0)) dpTarget (max 0.1 (tc:num (get_tile \"dp\") 0.8)) ductLen (max 0.1 (tc:num (get_tile \"dl\") 10.0)) uIdx (atoi (get_tile \"unit\")) doDraw (get_tile \"draw\"))(done_dialog 1)")
+      (action_tile "route"
+        "(setq calcMode (atoi (get_tile \"cmode\")) qVal (max 1.0 (tc:num (get_tile \"q\") 1200.0)) qUnit (atoi (get_tile \"qu\")) ductW (max 100.0 (tc:num (get_tile \"dw\") 500.0)) ductH (max 0.0 (tc:num (get_tile \"dh\") 350.0)) dpTarget (max 0.1 (tc:num (get_tile \"dp\") 0.8)) ductLen (max 0.1 (tc:num (get_tile \"dl\") 10.0)) uIdx (atoi (get_tile \"unit\")) doDraw \"0\")(done_dialog 2)")
       (action_tile "cancel" "(done_dialog 0)")
       (setq act (start_dialog))))
   (tc:dcl-cleanup id fn)
 
-  (if (= act 1)
+  (if (or (= act 1) (= act 2))
     (progn
-      ;; Konversi semua ke m3/s
-      (setq qM3s
-        (cond
-          ((= qUnit 0) (* qVal 0.000471947)) ; CFM -> m3/s
-          ((= qUnit 1) (/ qVal 1000.0))      ; L/s -> m3/s
-          (t (/ qVal 3600.0))))              ; m3/h -> m3/s
+      (if (= calcMode 0)
+        (progn
+          ;; Mode 0: Input Debit -> Ukuran Duct
+          (setq qM3s
+            (cond
+              ((= qUnit 0) (* qVal 0.000471947))
+              ((= qUnit 1) (/ qVal 1000.0))
+              (t (/ qVal 3600.0))))
+          (setq deM  (tc:solve-duct-de qM3s dpTarget)
+                deMm (* deM 1000.0))
+          (if (<= ductH 0.0)
+            (setq hMm (* 50.0 (tc:ceil (/ (* deMm 0.78) 50.0)))
+                  wMm (tc:solve-rect-w deMm hMm))
+            (setq hMm (* 50.0 (tc:ceil (/ ductH 50.0)))
+                  wMm (tc:solve-rect-w deMm hMm)))
+          (setq hMm (max 100.0 hMm) wMm (max 100.0 wMm)))
+        (progn
+          ;; Mode 1: Input Ukuran W x H -> CFM / CMH / L-s
+          (setq wMm (max 100.0 ductW)
+                hMm (max 100.0 (if (<= ductH 0.0) 300.0 ductH))
+                deMm (tc:huebscher wMm hMm)
+                deM (/ deMm 1000.0)
+                qM3s (tc:solve-duct-q deM dpTarget))))
       (setq qLs  (* qM3s 1000.0)
             qCfm (/ qM3s 0.000471947)
             qM3h (* qM3s 3600.0)
-            deM  (tc:solve-duct-de qM3s dpTarget)
-            deMm (* deM 1000.0))
-      (if (<= ductH 0.0)
-        ;; Asumsi aspect ratio ~1.5:1
-        (setq hMm (* 50.0 (tc:ceil (/ (* deMm 0.78) 50.0)))
-              wMm (tc:solve-rect-w deMm hMm))
-        (setq hMm (* 50.0 (tc:ceil (/ ductH 50.0)))
-              wMm (tc:solve-rect-w deMm hMm)))
-      (setq hMm (max 100.0 hMm)
-            wMm (max 100.0 wMm)
             deActMm (tc:huebscher wMm hMm)
             areaRect (* (/ wMm 1000.0) (/ hMm 1000.0))
             velMs (/ qM3s areaRect)
@@ -137,12 +176,13 @@
                       ((<= velMs 8.5) "OK (Main Duct Kantor/Gedung)")
                       ((<= velMs 11.0) "TINGGI (Cek Akustik / Main Riser)")
                       (t "TERLALU CEPAT! Perbesar Duct atau Turunkan Friction")))
+      ;; Simpan ukuran terakhir untuk langsung dipakai TC_MEPDROUTE
+      (setq *tc-duct-w* wMm *tc-duct-h* hMm *tc-duct-cfm* qCfm)
       (setq lines
-        (list (strcat "Debit : " (tc:fmt qCfm 0) " CFM  |  " (tc:fmt qLs 1) " L/s  |  " (tc:fmt qM3h 0) " m3/h")
+        (list (strcat "UKURAN DUCT (W x H)       : " (tc:fmt wMm 0) " x " (tc:fmt hMm 0) " mm  (De = " (tc:fmt deActMm 0) " mm)")
+              (strcat "DEBIT UDARA (CMH/CFM/L-s) : " (tc:fmt qM3h 0) " m3/h  |  " (tc:fmt qCfm 0) " CFM  |  " (tc:fmt qLs 1) " L/s")
               "----------------------------------------------------------------"
-              (strcat "Round Duct Ekuivalen (De) : Dia. " (tc:fmt deMm 0) " mm  (standar: " (tc:fmt (* 50.0 (tc:ceil (/ deMm 50.0))) 0) " mm)")
-              (strcat "RECTANGULAR DUCT (W x H)  : " (tc:fmt wMm 0) " x " (tc:fmt hMm 0) " mm  (Rasio " (tc:fmt (/ wMm hMm) 2) ":1)")
-              (strcat "De Aktual (Huebscher)     : " (tc:fmt deActMm 1) " mm")
+              (strcat "Round Duct Ekuivalen      : Dia. " (tc:fmt deMm 0) " mm  (standar: " (tc:fmt (* 50.0 (tc:ceil (/ deMm 50.0))) 0) " mm)")
               (strcat "Kecepatan Aktual          : " (tc:fmt velMs 2) " m/s  (" (tc:fmt velFpm 0) " fpm)")
               (strcat "Velocity Pressure (Pv)    : " (tc:fmt vpPa 1) " Pa")
               (strcat "Friction Rate Aktual      : " (tc:fmt dpAct 2) " Pa/m  (Target: " (tc:fmt dpTarget 2) " Pa/m)")
@@ -150,40 +190,46 @@
               (strcat "Rekomendasi Pelat SMACNA  : " bjls)
               (strcat "Evaluasi Kecepatan        : " statusV)))
       (setq rows
-        (list (list "Debit (CFM / L/s / CMH)" (strcat (tc:fmt qCfm 0) " / " (tc:fmt qLs 1) " / " (tc:fmt qM3h 0)) "-")
+        (list (list "Rectangular Duct (WxH)" (strcat (tc:fmt wMm 0) " x " (tc:fmt hMm 0)) "mm")
+              (list "Debit CMH (m3/h)" (tc:fmt qM3h 0) "m3/h")
+              (list "Debit CFM" (tc:fmt qCfm 0) "CFM")
+              (list "Debit L/s" (tc:fmt qLs 1) "L/s")
               (list "Round Duct Ekuivalen" (strcat "Dia. " (tc:fmt deMm 0)) "mm")
-              (list "Rectangular Duct (WxH)" (strcat (tc:fmt wMm 0) " x " (tc:fmt hMm 0)) "mm")
               (list "Kecepatan Aktual" (strcat (tc:fmt velMs 2) " (" (tc:fmt velFpm 0) " fpm)") "m/s")
-              (list "Velocity Pressure" (tc:fmt vpPa 1) "Pa")
               (list "Friction Aktual" (tc:fmt dpAct 2) "Pa/m")
               (list (strcat "Total Drop L=" (tc:fmt ductLen 1) "m") (tc:fmt dpTotPa 1) "Pa")
               (list "Pelat SMACNA" bjls "-")
               (list "Status" statusV "-")))
-      (if (= doDraw "1")
-        (if (and (setq p1 (getpoint "\nKlik titik awal duct: "))
-                 (setq p2 (getpoint p1 "\nKlik titik akhir duct: ")))
-          (progn
-            (tc:ensure-layer "TCAD_MEP_DUCT" 4)
-            (tc:ensure-layer "TCAD_MEP_DUCT_CL" 8)
-            (tc:ensure-layer "TCAD_MEP_TEXT" 2)
-            (setq fac (/ 0.001 (tc:unit-factor uIdx)) ; mm -> unit gambar
-                  halfW (* 0.5 wMm fac)
-                  ang (angle p1 p2)
-                  nx (* (- (sin ang)) halfW)
-                  ny (* (cos ang) halfW)
-                  mid (list (* 0.5 (+ (car p1) (car p2))) (* 0.5 (+ (cadr p1) (cadr p2)))))
-            (tc:add-lwpoly
-              (list (list (+ (car p1) nx) (+ (cadr p1) ny))
-                    (list (+ (car p2) nx) (+ (cadr p2) ny))
-                    (list (- (car p2) nx) (- (cadr p2) ny))
-                    (list (- (car p1) nx) (- (cadr p1) ny)))
-              t "TCAD_MEP_DUCT")
-            (tc:add-line p1 p2 "TCAD_MEP_DUCT_CL")
-            (tc:add-text
-              mid
-              (strcat (tc:fmt wMm 0) "x" (tc:fmt hMm 0) " | " (tc:fmt qCfm 0) "CFM | " (tc:fmt velMs 1) "m/s")
-              (max (* 0.25 halfW) (* 120.0 fac)) "MC" "TCAD_MEP_TEXT"))))
-      (tc:show-report "MEP - HVAC Duct Calculator (ASHRAE)" lines '("Parameter" "Nilai" "Satuan") rows "MEP_Duct_Calc")))
+      (if (= act 2)
+        (progn
+          (princ (strcat "\n[THOMAS-CAD] Duct " (tc:fmt wMm 0) "x" (tc:fmt hMm 0) " mm = " (tc:fmt qM3h 0) " CMH (" (tc:fmt qCfm 0) " CFM). Lanjut routing..."))
+          (c:TC_MEPDROUTE))
+        (progn
+          (if (= doDraw "1")
+            (if (and (setq p1 (getpoint "\nKlik titik awal duct: "))
+                     (setq p2 (getpoint p1 "\nKlik titik akhir duct: ")))
+              (progn
+                (tc:ensure-layer "TCAD_MEP_DUCT" 4)
+                (tc:ensure-layer "TCAD_MEP_DUCT_CL" 8)
+                (tc:ensure-layer "TCAD_MEP_TEXT" 2)
+                (setq fac (/ 0.001 (tc:unit-factor uIdx))
+                      halfW (* 0.5 wMm fac)
+                      ang (angle p1 p2)
+                      nx (* (- (sin ang)) halfW)
+                      ny (* (cos ang) halfW)
+                      mid (list (* 0.5 (+ (car p1) (car p2))) (* 0.5 (+ (cadr p1) (cadr p2)))))
+                (tc:add-lwpoly
+                  (list (list (+ (car p1) nx) (+ (cadr p1) ny))
+                        (list (+ (car p2) nx) (+ (cadr p2) ny))
+                        (list (- (car p2) nx) (- (cadr p2) ny))
+                        (list (- (car p1) nx) (- (cadr p1) ny)))
+                  t "TCAD_MEP_DUCT")
+                (tc:add-line p1 p2 "TCAD_MEP_DUCT_CL")
+                (tc:add-text
+                  mid
+                  (strcat (tc:fmt wMm 0) "x" (tc:fmt hMm 0) " | " (tc:fmt qM3h 0) "CMH | " (tc:fmt velMs 1) "m/s")
+                  (max (* 0.25 halfW) (* 120.0 fac)) "MC" "TCAD_MEP_TEXT"))))
+          (tc:show-report "MEP - HVAC Duct Calculator 2-Arah" lines '("Parameter" "Nilai" "Satuan") rows "MEP_Duct_Calc")))))
   (princ))
 
 ;;; ---------- 2. Cooling Load Calculator -------------------------
@@ -484,22 +530,48 @@
       (tc:show-report "MEP - Panel Load Schedule" lines '("Uraian" "Daya (VA)" "Arus" "Satuan") rows "MEP_Panel_Schedule")))
   (princ))
 
-;;; ---------- 6. Lighting Calculator + Auto-Array Lampu ----------
-(defun c:TC_MEPLUX ( / *error* L W lux lmLamp wLamp cu mf doDraw uIdx
-                       area nCalc nx ny nTot luxAct wM2 statusE
-                       fac p1 x0 y0 dx dy ix iy rad lines rows fn id act)
+;;; ---------- 6. Lighting Calculator + Lingkaran Sebaran Lumen ---
+(defun tc:lux-place-room (x0 y0 L W lux lmLamp wLamp cu mf drawCov covMult fac rmName
+                          / area nCalc nx ny nTot luxAct wM2 dx dy rad covR ix iy pt)
+  (setq area (* L W)
+        nCalc (/ (* lux area) (* lmLamp cu mf))
+        nx (max 1 (tc:ceil (sqrt (* nCalc (/ L W)))))
+        ny (max 1 (tc:ceil (/ nCalc nx)))
+        nTot (* nx ny)
+        luxAct (/ (* nTot lmLamp cu mf) area)
+        wM2 (/ (* nTot wLamp) area)
+        dx (/ (* L fac) nx)
+        dy (/ (* W fac) ny)
+        rad (* 0.22 fac)
+        covR (* 0.5 (sqrt (+ (* dx dx) (* dy dy))) covMult)
+        ix 0)
+  (repeat nx
+    (setq iy 0)
+    (repeat ny
+      (setq pt (list (+ x0 (* (+ ix 0.5) dx)) (+ y0 (* (+ iy 0.5) dy))))
+      (tc:add-circle pt rad "TCAD_MEP_LIGHT")
+      (if (= drawCov "1")
+        (tc:add-circle pt covR "TCAD_MEP_LUXCIRCLE"))
+      (setq iy (1+ iy)))
+    (setq ix (1+ ix)))
+  (list rmName area nx ny nTot luxAct (* nTot wLamp) wM2 (/ covR fac)))
+
+(defun c:TC_MEPLUX ( / *error* modeIdx L W lux lmLamp wLamp cu mf doDraw drawCov covMult uIdx
+                       fac uFac ss i e mn mx rX0 rY0 rL rW rArea scaleA res
+                       totArea totLamp totW lines rows fn id act p1)
   (defun *error* (msg)
     (if (not (wcmatch (strcase (if msg msg "")) "*CANCEL*,*QUIT*,*EXIT*"))
       (princ (strcat "\nTC_MEPLUX error: " msg)))
     (princ))
 
-  (setq L 8.0 W 6.0 lux 350.0 lmLamp 3600.0 wLamp 36.0 cu 0.65 mf 0.80
-        doDraw "1" uIdx (tc:unit-guess))
+  (setq modeIdx 0 L 8.0 W 6.0 lux 350.0 lmLamp 3600.0 wLamp 36.0 cu 0.65 mf 0.80
+        doDraw "1" drawCov "1" covMult 1.05 uIdx (tc:unit-guess))
   (setq fn
     (tc:dcl-write
-      '("tc_meplux : dialog { label = \"[THOMAS-CAD MEP] Lighting Calculator (Lumen Method)\";"
-        " : edit_box { key = \"l\"; label = \"Panjang Ruang L (m)\"; edit_width = 10; }"
-        " : edit_box { key = \"w\"; label = \"Lebar Ruang W (m)\"; edit_width = 10; }"
+      '("tc_meplux : dialog { label = \"[THOMAS-CAD MEP] Lighting Calculator + Sebaran Lumen\";"
+        " : popup_list { key = \"mode\"; label = \"Sumber Ruangan\"; }"
+        " : edit_box { key = \"l\"; label = \"Panjang Ruang L (m, mode manual)\"; edit_width = 10; }"
+        " : edit_box { key = \"w\"; label = \"Lebar Ruang W (m, mode manual)\"; edit_width = 10; }"
         " : edit_box { key = \"lux\"; label = \"Target Lux (SNI 6197)\"; edit_width = 10; }"
         " : edit_box { key = \"lm\"; label = \"Lumen per Lampu (lm)\"; edit_width = 10; }"
         " : edit_box { key = \"wl\"; label = \"Daya per Lampu (W)\"; edit_width = 10; }"
@@ -507,69 +579,113 @@
         " : edit_box { key = \"mf\"; label = \"MF (0.70-0.85)\"; edit_width = 10; }"
         " : popup_list { key = \"unit\"; label = \"Satuan Gambar\"; }"
         " : toggle { key = \"draw\"; label = \"Gambar titik grid lampu otomatis di CAD\"; }"
+        " : toggle { key = \"cov\"; label = \"Gambar lingkaran sebaran lumen (beam coverage)\"; }"
         " ok_cancel; }")))
   (setq id (load_dialog fn))
+
+  (defun tc:lux-sync ()
+    (mode_tile "l" (if (= modeIdx 1) 0 1))
+    (mode_tile "w" (if (= modeIdx 1) 0 1)))
+
   (if (and (> id 0) (new_dialog "tc_meplux" id))
     (progn
+      (tc:dcl-fill "mode" '("Pilih Object Ruangan di CAD (Single / Multiple)"
+                            "Input Manual Panjang x Lebar"))
       (tc:dcl-fill "unit" '("Millimeter (mm)" "Centimeter (cm)" "Meter (m)"))
+      (set_tile "mode" (itoa modeIdx))
       (set_tile "l" (tc:fmt L 2)) (set_tile "w" (tc:fmt W 2))
       (set_tile "lux" (tc:fmt lux 0)) (set_tile "lm" (tc:fmt lmLamp 0))
       (set_tile "wl" (tc:fmt wLamp 0)) (set_tile "cu" (tc:fmt cu 2))
-      (set_tile "mf" (tc:fmt mf 2)) (set_tile "unit" (itoa uIdx)) (set_tile "draw" doDraw)
+      (set_tile "mf" (tc:fmt mf 2)) (set_tile "unit" (itoa uIdx))
+      (set_tile "draw" doDraw) (set_tile "cov" drawCov)
+      (tc:lux-sync)
+      (action_tile "mode" "(setq modeIdx (atoi $value))(tc:lux-sync)")
       (action_tile "accept"
-        "(setq L (max 1.0 (tc:num (get_tile \"l\") 8.0)) W (max 1.0 (tc:num (get_tile \"w\") 6.0)) lux (max 20.0 (tc:num (get_tile \"lux\") 350.0)) lmLamp (max 100.0 (tc:num (get_tile \"lm\") 3600.0)) wLamp (max 1.0 (tc:num (get_tile \"wl\") 36.0)) cu (tc:clamp (tc:num (get_tile \"cu\") 0.65) 0.2 1.0) mf (tc:clamp (tc:num (get_tile \"mf\") 0.80) 0.3 1.0) uIdx (atoi (get_tile \"unit\")) doDraw (get_tile \"draw\"))(done_dialog 1)")
+        "(setq modeIdx (atoi (get_tile \"mode\")) L (max 1.0 (tc:num (get_tile \"l\") 8.0)) W (max 1.0 (tc:num (get_tile \"w\") 6.0)) lux (max 20.0 (tc:num (get_tile \"lux\") 350.0)) lmLamp (max 100.0 (tc:num (get_tile \"lm\") 3600.0)) wLamp (max 1.0 (tc:num (get_tile \"wl\") 36.0)) cu (tc:clamp (tc:num (get_tile \"cu\") 0.65) 0.2 1.0) mf (tc:clamp (tc:num (get_tile \"mf\") 0.80) 0.3 1.0) uIdx (atoi (get_tile \"unit\")) doDraw (get_tile \"draw\") drawCov (get_tile \"cov\"))(done_dialog 1)")
       (action_tile "cancel" "(done_dialog 0)")
       (setq act (start_dialog))))
   (tc:dcl-cleanup id fn)
 
   (if (= act 1)
     (progn
-      (setq area (* L W)
-            nCalc (/ (* lux area) (* lmLamp cu mf))
-            nx (max 1 (tc:ceil (sqrt (* nCalc (/ L W)))))
-            ny (max 1 (tc:ceil (/ nCalc nx)))
-            nTot (* nx ny)
-            luxAct (/ (* nTot lmLamp cu mf) area)
-            wM2 (/ (* nTot wLamp) area)
-            statusE (if (<= wM2 12.0) "HEMAT ENERGI (OK <= 12 W/m2)" "DI ATAS 12 W/m2 (Cek LED efisien)"))
-      (setq lines
-        (list (strcat "Ruang " (tc:fmt L 2) " x " (tc:fmt W 2) " m  (" (tc:fmt area 2) " m2)  |  Target: " (tc:fmt lux 0) " Lux")
-              "----------------------------------------------------------------"
-              (strcat "Jumlah Hitung (N)       : " (tc:fmt nCalc 2) " titik")
-              (strcat "REKOMENDASI GRID        : " (itoa nx) " x " (itoa ny) " = " (itoa nTot) " lampu")
-              (strcat "Lux Aktual Tercapai     : " (tc:fmt luxAct 0) " Lux")
-              (strcat "Total Daya Lampu        : " (tc:fmt (* nTot wLamp) 0) " W  (" (tc:fmt wM2 2) " W/m2)")
-              (strcat "Evaluasi Energi SNI     : " statusE)))
-      (setq rows
-        (list (list "Luas Ruangan" (tc:fmt area 2) "m2")
-              (list "Grid Lampu" (strcat (itoa nx) " x " (itoa ny)) (strcat (itoa nTot) " titik"))
-              (list "Lux Aktual" (tc:fmt luxAct 0) "lux")
-              (list "Total Daya" (tc:fmt (* nTot wLamp) 0) "W")
-              (list "Intensitas Daya" (tc:fmt wM2 2) "W/m2")
-              (list "Evaluasi" statusE "-")))
-      (if (= doDraw "1")
-        (if (setq p1 (getpoint "\nKlik sudut kiri-bawah ruangan untuk auto-array lampu: "))
-          (progn
-            (setq fac (/ 1.0 (tc:unit-factor uIdx)) ; m -> unit gambar
-                  x0 (car p1) y0 (cadr p1)
-                  dx (/ (* L fac) nx)
-                  dy (/ (* W fac) ny)
-                  rad (* 0.22 fac)
-                  ix 0)
-            (tc:ensure-layer "TCAD_MEP_LIGHT" 2)
-            (tc:add-lwpoly
-              (list (list x0 y0) (list (+ x0 (* L fac)) y0)
-                    (list (+ x0 (* L fac)) (+ y0 (* W fac))) (list x0 (+ y0 (* W fac))))
-              t "TCAD_MEP_LIGHT")
-            (repeat nx
-              (setq iy 0)
-              (repeat ny
-                (tc:add-circle
-                  (list (+ x0 (* (+ ix 0.5) dx)) (+ y0 (* (+ iy 0.5) dy)))
-                  rad "TCAD_MEP_LIGHT")
-                (setq iy (1+ iy)))
-              (setq ix (1+ ix))))))
-      (tc:show-report "MEP - Lighting Calculator (Lumen)" lines '("Parameter" "Nilai" "Satuan") rows "MEP_Lighting")))
+      (setq uFac (tc:unit-factor uIdx)
+            fac (/ 1.0 uFac)
+            totArea 0.0 totLamp 0 totW 0.0 lines nil rows nil)
+      (tc:ensure-layer "TCAD_MEP_LIGHT" 2)
+      (if (= drawCov "1") (tc:ensure-layer "TCAD_MEP_LUXCIRCLE" 4))
+
+      (if (= modeIdx 0)
+        (progn
+          (princ "\nPilih 1 atau banyak polyline tertutup ruangan (Single/Multiple): ")
+          (setq ss (ssget '((0 . "LWPOLYLINE,POLYLINE,CIRCLE,ELLIPSE,HATCH,REGION"))))
+          (if (not ss)
+            (alert "Tidak ada objek ruangan yang dipilih.")
+            (progn
+              (setq i 0)
+              (repeat (sslength ss)
+                (setq e (ssname ss i) i (1+ i))
+                (if (and (setq rArea (tc:ent-area e))
+                         (not (vl-catch-all-error-p
+                                (vl-catch-all-apply 'vla-getboundingbox
+                                  (list (vlax-ename->vla-object e) 'mn 'mx)))))
+                  (progn
+                    (setq mn (vlax-safearray->list mn)
+                          mx (vlax-safearray->list mx)
+                          rX0 (car mn) rY0 (cadr mn)
+                          rL (max 0.5 (* (- (car mx) (car mn)) uFac))
+                          rW (max 0.5 (* (- (cadr mx) (cadr mn)) uFac))
+                          rArea (* rArea uFac uFac)
+                          ;; Sesuaikan proporsi L x W ke luas riil jika bentuk bukan persegi penuh
+                          scaleA (sqrt (/ rArea (* rL rW)))
+                          res (tc:lux-place-room rX0 rY0 rL rW lux lmLamp wLamp cu mf
+                                                 (if (= doDraw "1") drawCov "0") covMult fac
+                                                 (strcat "Ruang-" (itoa i)))
+                          totArea (+ totArea rArea)
+                          totLamp (+ totLamp (nth 4 res))
+                          totW (+ totW (nth 6 res)))
+                    (setq rows (append rows
+                                 (list (list (nth 0 res) (tc:fmt rArea 2)
+                                             (strcat (itoa (nth 2 res)) "x" (itoa (nth 3 res)) "=" (itoa (nth 4 res)))
+                                             (tc:fmt (nth 5 res) 0) (tc:fmt (nth 6 res) 0) (tc:fmt (nth 8 res) 2))))
+                          lines (append lines
+                                  (list (strcat (nth 0 res) " | " (tc:fmt rArea 2) "m2 | Grid "
+                                                (itoa (nth 2 res)) "x" (itoa (nth 3 res)) "=" (itoa (nth 4 res))
+                                                " ttk | " (tc:fmt (nth 5 res) 0) " lux | R_sebaran=" (tc:fmt (nth 8 res) 2) "m")))))))
+              (setq lines (append
+                            (list (strcat "Total Ruangan : " (itoa (length rows)) "  |  Target: " (tc:fmt lux 0) " Lux")
+                                  "----------------------------------------------------------------")
+                            lines
+                            (list "----------------------------------------------------------------"
+                                  (strcat "TOTAL LUAS : " (tc:fmt totArea 2) " m2  |  TOTAL LAMPU: " (itoa totLamp) " titik  |  TOTAL DAYA: " (tc:fmt totW 0) " W")))
+                    rows (append rows
+                           (list (list "TOTAL" (tc:fmt totArea 2) (itoa totLamp) "-" (tc:fmt totW 0) "-")))))))
+        ;; Mode 1: Input Manual
+        (progn
+          (if (= doDraw "1")
+            (if (setq p1 (getpoint "\nKlik sudut kiri-bawah ruangan untuk auto-array lampu + sebaran lumen: "))
+              (progn
+                (setq rX0 (car p1) rY0 (cadr p1))
+                (tc:add-lwpoly
+                  (list (list rX0 rY0) (list (+ rX0 (* L fac)) rY0)
+                        (list (+ rX0 (* L fac)) (+ rY0 (* W fac))) (list rX0 (+ rY0 (* W fac))))
+                  t "TCAD_MEP_LIGHT"))
+              (setq rX0 0.0 rY0 0.0 doDraw "0"))
+            (setq rX0 0.0 rY0 0.0))
+          (setq res (tc:lux-place-room rX0 rY0 L W lux lmLamp wLamp cu mf
+                                       (if (= doDraw "1") drawCov "0") covMult fac "Ruang-1")
+                totArea (nth 1 res) totLamp (nth 4 res) totW (nth 6 res)
+                lines (list (strcat "Ruang " (tc:fmt L 2) " x " (tc:fmt W 2) " m (" (tc:fmt totArea 2) " m2) | Target: " (tc:fmt lux 0) " Lux")
+                            "----------------------------------------------------------------"
+                            (strcat "REKOMENDASI GRID    : " (itoa (nth 2 res)) " x " (itoa (nth 3 res)) " = " (itoa totLamp) " lampu")
+                            (strcat "Lux Aktual Tercapai : " (tc:fmt (nth 5 res) 0) " Lux")
+                            (strcat "Radius Sebaran Cahaya: " (tc:fmt (nth 8 res) 2) " m")
+                            (strcat "Total Daya Lampu    : " (tc:fmt totW 0) " W (" (tc:fmt (nth 7 res) 2) " W/m2)"))
+                rows (list (list "Ruang-1" (tc:fmt totArea 2)
+                                 (strcat (itoa (nth 2 res)) "x" (itoa (nth 3 res)) "=" (itoa totLamp))
+                                 (tc:fmt (nth 5 res) 0) (tc:fmt totW 0) (tc:fmt (nth 8 res) 2))))))
+      (if rows
+        (tc:show-report "MEP - Lighting + Sebaran Lumen" lines
+          '("Ruang" "Luas(m2)" "Grid/Lampu" "Lux" "Daya(W)" "R.Sebar(m)") rows "MEP_Lighting"))))
   (princ))
 
 ;;; ---------- 7. Auto-Label Dimensi/Panjang Pipa & Duct ----------

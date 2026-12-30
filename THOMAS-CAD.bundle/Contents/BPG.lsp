@@ -1081,10 +1081,10 @@
   (princ "\n[THOMAS-CAD] Mengecek update di background...")
   (princ))
 
-;;; ---------- module loader (v4.0: UI, BBS, QS+RAB, STR, ARC, MEP)
+;;; ---------- module loader (v5.0: UI, BBS, QS+RAB, STR, ARC, MEP, TOOLS)
 (defun bpg:loadmodules ( / d mod)
   (if (setq d (bpg:plugindir))
-    (foreach fn '("TCAD_Util.lsp" "TCAD_UI.lsp" "TCAD_BBS.lsp" "TCAD_QS.lsp" "TCAD_QSRAB.lsp" "TCAD_STR.lsp" "TCAD_ARC.lsp" "TCAD_MEP.lsp" "TCAD_MEP2.lsp")
+    (foreach fn '("TCAD_Util.lsp" "TCAD_UI.lsp" "TCAD_BBS.lsp" "TCAD_QS.lsp" "TCAD_QSRAB.lsp" "TCAD_STR.lsp" "TCAD_ARC.lsp" "TCAD_MEP.lsp" "TCAD_MEP2.lsp" "TCAD_TOOLS.lsp")
       (if (setq mod (findfile (strcat d "\\" fn)))
         (vl-catch-all-apply 'load (list mod))))))
 
@@ -1132,8 +1132,8 @@
        (vlax-for m menus
          (if (= (strcase (vla-get-name m)) "THOMAS-CAD")
            (setq pop m)))
-       ;; rebuild bila menu lama (< v4.0)
-       (if (and pop (< (vla-get-count pop) 12))
+       ;; rebuild bila menu lama (< v5.0)
+       (if (and pop (< (vla-get-count pop) 14))
          (progn
            (vl-catch-all-apply 'vla-removefrommenubar (list pop))
            (vl-catch-all-apply 'vla-delete (list pop))
@@ -1151,6 +1151,11 @@
              "Library 10 block simbol teknik: Utara, Potongan, Diffuser, Sprinkler, FD, Valve, Balloon")
            (bpg:add-cmd pop "Batch Plot Gabung (TOM)" "TOM"
              "Gabung semua frame di Model jadi 1 PDF (perintah: TOM)")
+           (bpg:add-sub pop "Drawing & CAD Tools"
+             '(("Daftar Gambar Otomatis (TC_DWGINDEX)" "TC_DWGINDEX" "Buat tabel Daftar Gambar otomatis dari KOP Model atau Layout")
+               ("Auto-Dimensi Cepat (TC_AUTODIM)" "TC_AUTODIM" "Buat dimensi otomatis di semua segmen garis/polyline")
+               ("Kalkulator & Tag Kemiringan (TC_SLOPE)" "TC_SLOPE" "Hitung & pasang notasi slope %, 1:N, derajat")
+               ("Bersihkan & Audit DWG (TC_PURGEALL)" "TC_PURGEALL" "PURGE All + Regapps + AUDIT dalam 1 klik")))
            (vla-addseparator pop (vla-get-count pop))
            (bpg:add-sub pop "Quantity Surveyor"
              '(("Analisa Harga Satuan AHS SNI (TC_QSAHS)" "TC_QSAHS" "AHSP SNI/PUPR: Upah, Bahan, Koefisien & Profit")
@@ -1193,6 +1198,7 @@
                ("Cooling Load Calculator (TC_MEPCOOL)" "TC_MEPCOOL" "Hitung BTU/h, kW, TR, PK & estimasi CFM/L-s")
                nil
                ("Pipe & Fittings Library (TC_PIPEFIT)" "TC_PIPEFIT" "10 gambar fitting pipa OD/ID + auto-draw Single/Double line")
+               ("Continuous Pipe Auto-Router (TC_MEPROUTE)" "TC_MEPROUTE" "Routing pipa kontinu + Elbow otomatis, Tee/Wye cabang & Support")
                ("Pipe Sizing Hazen-Williams (TC_MEPPIPE)" "TC_MEPPIPE" "Ukuran DN pipa, kecepatan & headloss air bersih/chiller")
                ("Plumbing, Tangki, Pompa & STP (TC_MEPPLUMB)" "TC_MEPPLUMB" "WSFU/DFU, Hunter, GWT, Roof Tank, Pompa, STP & Air Hujan")
                ("Proteksi Kebakaran NFPA/SNI (TC_MEPFIRE)" "TC_MEPFIRE" "Sprinkler grid, Fire Pump, Reservoir, Hydrant & APAR")
@@ -1218,5 +1224,5 @@
 (vl-catch-all-apply 'bpg:menu-init)
 (vl-catch-all-apply 'bpg:autoupdate)
 
-(princ "\n[THOMAS-CAD v4.1] Native .NET Ribbon + Menu Bar + QS/AHS/RAB + BBS + MEP + TOM dimuat.")
+(princ "\n[THOMAS-CAD v5.0] Ribbon + Menu + Pipe/Duct Router + Daftar Gambar + QS/RAB/AHS + BBS + TOM dimuat.")
 (princ)

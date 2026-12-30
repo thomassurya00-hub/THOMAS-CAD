@@ -40,7 +40,10 @@
       (princ (strcat "\nTC_MEPDROUTE error: " msg)))
     (princ))
 
-  (setq qCfm 1500.0 wMm 500.0 hMm 300.0 supSpM 2.4 uIdx (tc:unit-guess) autoSize "0")
+  (setq qCfm (cond (*tc-duct-cfm*) (1500.0))
+        wMm  (cond (*tc-duct-w*) (500.0))
+        hMm  (cond (*tc-duct-h*) (300.0))
+        supSpM 2.4 uIdx (tc:unit-guess) autoSize "0")
   (setq fn
     (tc:dcl-write
       '("tc_mepdroute : dialog { label = \"[THOMAS-CAD MEP] Auto-Route Ducting + Support Otomatis\";"
@@ -455,6 +458,202 @@
               (list "Breaking Capacity (Icu) Min" (tc:fmt icuRec 0) "kA")
               (list "Penangkal Petir (SNI 03-7015)" (strcat (itoa nTerm) " unit + BC 50mm2") "titik")))
       (tc:show-report "MEP - Power System, Trafo, Genset & Petir" lines '("Sistem Elektrikal" "Kapasitas" "Satuan") rows "MEP_Power_System")))
+  (princ))
+
+;;; ---------- 5. TC_MEPROUTE: Continuous Pipe Auto-Router + Fitting & Support
+(defun tc:pipe-elbow-collar (pt a1 a2 halfOD fac / colW p1L p1R p2L p2R)
+  ;; Gambar collar sambungan elbow di titik belok
+  (setq colW (* halfOD 1.25))
+  (foreach ang (list a1 a2)
+    (setq p1L (list (+ (car pt) (* (- (sin ang)) colW)) (+ (cadr pt) (* (cos ang) colW)))
+          p1R (list (- (car pt) (* (- (sin ang)) colW)) (- (cadr pt) (* (cos ang) colW)))
+          p2L (polar p1L ang (* 30.0 fac))
+          p2R (polar p1R ang (* 30.0 fac)))
+    (tc:add-line p1L p1R "TCAD_PIPE_FIT")
+    (tc:add-line p2L p2R "TCAD_PIPE_FIT")))
+
+(defun tc:pipe-draw-branch (pt ang kind halfOD fac / wArm pA pB pC)
+  ;; Gambar symbol fitting Tee / Wye 45 di titik percabangan
+  (setq wArm (* halfOD 1.35)
+        pA (polar pt ang (* 85.0 fac))
+        pB (list (+ (car pA) (* (- (sin ang)) wArm)) (+ (cadr pA) (* (cos ang) wArm)))
+        pC (list (- (car pA) (* (- (sin ang)) wArm)) (- (cadr pA) (* (cos ang) wArm))))
+  (tc:add-line pB pC "TCAD_PIPE_FIT")
+  (tc:add-circle pt (* halfOD 1.15) "TCAD_PIPE_FIT")
+  (tc:add-text (list (+ (car pt) (* (- (sin ang)) (* 110.0 fac)))
+                     (+ (cadr pt) (* (cos ang) (* 110.0 fac))))
+    kind (max (* 65.0 fac) (* 0.5 halfOD)) "MC" "TCAD_PIPE_TXT"))
+
+(defun tc:pipe-draw-support (pt ang halfOD fac idx / nx ny wArm pL pR)
+  (setq nx (- (sin ang)) ny (cos ang)
+        wArm (+ halfOD (* 55.0 fac))
+        pL (list (+ (car pt) (* nx wArm)) (+ (cadr pt) (* ny wArm)))
+        pR (list (- (car pt) (* nx wArm)) (- (cadr pt) (* ny wArm))))
+  (tc:add-line pL pR "TCAD_MEP_SUPPORT")
+  (tc:add-circle pL (* 22.0 fac) "TCAD_MEP_SUPPORT")
+  (tc:add-circle pR (* 22.0 fac) "TCAD_MEP_SUPPORT")
+  (tc:add-text (list (+ (car pL) (* nx (* 55.0 fac))) (+ (cadr pL) (* ny (* 55.0 fac))))
+    (strcat "P" (itoa idx)) (max (* 55.0 fac) (* 0.4 halfOD)) "MC" "TCAD_MEP_SUPTXT"))
+
+(defun c:TC_MEPROUTE ( / *error* mats dns matIdx dnIdx mode uIdx supSpM
+                         m d matName dn od fac halfOD
+                         totLen elb90 elb45 nTee nWye supCnt
+                         keepRouting branchMode pts p pt i p1 p2 segL ang nx ny mid dSup supPt
+                         a1 a2 diffAng barLen btg lines rows fn id act)
+  (defun *error* (msg)
+    (if (not (wcmatch (strcase (if msg msg "")) "*CANCEL*,*QUIT*,*EXIT*"))
+      (princ (strcat "\nTC_MEPROUTE error: " msg)))
+    (princ))
+
+  ;; (nama panjang_per_batang_m)
+  (setq mats '(("PVC-DWV" 4.0) ("PVC Sch40" 4.0) ("PPR PN20" 4.0)
+               ("HDPE PN10" 6.0) ("GI / Galvanized" 6.0) ("Black Steel" 6.0) ("Copper Type L" 6.0))
+        dns  '((15 21.3 1.8) (20 26.9 1.8) (25 33.7 1.8) (32 42.4 2.4) (40 48.3 2.4)
+               (50 60.3 2.4) (65 76.1 3.0) (80 88.9 3.0) (100 114.3 3.0)
+               (125 139.7 3.6) (150 168.3 3.6) (200 219.1 3.6) (250 273.0 3.6) (300 323.9 3.6))
+        matIdx 0 dnIdx 8 mode "1" uIdx (tc:unit-guess) supSpM 3.0)
+
+  (defun tc:pr-sync ( / recSp)
+    (setq recSp (caddr (nth dnIdx dns)))
+    (set_tile "sp" (tc:fmt recSp 1)))
+
+  (setq fn
+    (tc:dcl-write
+      '("tc_meproute : dialog { label = \"[THOMAS-CAD MEP] Continuous Pipe Auto-Router + Fitting & Support\";"
+        " : popup_list { key = \"mat\"; label = \"Material Pipa\"; edit_width = 24; }"
+        " : popup_list { key = \"dn\"; label = \"Ukuran DN (mm)\"; edit_width = 14; }"
+        " : edit_box { key = \"sp\"; label = \"Jarak Support Standar (m)\"; edit_width = 10; }"
+        " : popup_list { key = \"unit\"; label = \"Satuan Gambar CAD\"; edit_width = 18; }"
+        " : boxed_radio_row { label = \"Draw Mode\";"
+        "  : radio_button { key = \"m0\"; label = \"Single Line\"; }"
+        "  : radio_button { key = \"m1\"; label = \"Double Line\"; } }"
+        " : text { label = \"Otomatis pasang Elbow di belokan, Tee/Wye di cabang, & Pipe Support.\"; }"
+        " ok_cancel; }")))
+  (setq id (load_dialog fn))
+  (if (and (> id 0) (new_dialog "tc_meproute" id))
+    (progn
+      (tc:dcl-fill "mat" (mapcar 'car mats))
+      (tc:dcl-fill "dn" (mapcar '(lambda (x) (strcat "DN " (itoa (car x)) " (OD " (tc:fmt (cadr x) 1) "mm)")) dns))
+      (tc:dcl-fill "unit" '("Millimeter (mm)" "Centimeter (cm)" "Meter (m)"))
+      (set_tile "mat" (itoa matIdx)) (set_tile "dn" (itoa dnIdx))
+      (set_tile "unit" (itoa uIdx)) (set_tile "m1" "1")
+      (tc:pr-sync)
+      (action_tile "dn" "(setq dnIdx (atoi $value))(tc:pr-sync)")
+      (action_tile "m0" "(setq mode \"0\")")
+      (action_tile "m1" "(setq mode \"1\")")
+      (action_tile "accept"
+        "(setq matIdx (atoi (get_tile \"mat\")) dnIdx (atoi (get_tile \"dn\")) supSpM (max 0.6 (tc:num (get_tile \"sp\") 2.4)) uIdx (atoi (get_tile \"unit\")))(done_dialog 1)")
+      (action_tile "cancel" "(done_dialog 0)")
+      (setq act (start_dialog))))
+  (tc:dcl-cleanup id fn)
+
+  (if (= act 1)
+    (progn
+      (setq m (nth matIdx mats) d (nth dnIdx dns)
+            matName (car m) barLen (cadr m)
+            dn (car d) od (cadr d)
+            fac (/ 0.001 (tc:unit-factor uIdx))
+            halfOD (* 0.5 od fac)
+            totLen 0.0 elb90 0 elb45 0 nTee 0 nWye 0 supCnt 0
+            keepRouting t branchMode nil)
+      (tc:ensure-layer "TCAD_PIPE" 7)
+      (tc:ensure-layer "TCAD_PIPE_CL" 1)
+      (tc:ensure-layer "TCAD_PIPE_FIT" 5)
+      (tc:ensure-layer "TCAD_PIPE_TXT" 2)
+      (tc:ensure-layer "TCAD_MEP_SUPPORT" 1)
+      (tc:ensure-layer "TCAD_MEP_SUPTXT" 3)
+
+      (while keepRouting
+        (setq pts nil)
+        (if (setq p (getpoint (if branchMode
+                                (strcat "\nKlik titik cabang " branchMode " pada pipa: ")
+                                "\nKlik titik awal jalur pipa: ")))
+          (progn
+            (setq pts (list p))
+            (while (setq pt (getpoint p "\nKlik titik belok/ujung berikutnya (Enter selesai jalur ini): "))
+              (setq pts (append pts (list pt)) p pt))))
+        (if (>= (length pts) 2)
+          (progn
+            (if (= branchMode "TEE")
+              (progn
+                (setq nTee (1+ nTee))
+                (tc:pipe-draw-branch (nth 0 pts) (angle (nth 0 pts) (nth 1 pts)) "TEE" halfOD fac)))
+            (if (= branchMode "WYE45")
+              (progn
+                (setq nWye (1+ nWye))
+                (tc:pipe-draw-branch (nth 0 pts) (angle (nth 0 pts) (nth 1 pts)) "WYE45" halfOD fac)))
+            (setq i 0)
+            (repeat (1- (length pts))
+              (setq p1 (nth i pts)
+                    p2 (nth (1+ i) pts)
+                    segL (* (distance p1 p2) (tc:unit-factor uIdx))
+                    totLen (+ totLen segL)
+                    ang (angle p1 p2)
+                    nx (* (- (sin ang)) halfOD)
+                    ny (* (cos ang) halfOD)
+                    mid (list (* 0.5 (+ (car p1) (car p2))) (* 0.5 (+ (cadr p1) (cadr p2)))))
+              (tc:add-line p1 p2 "TCAD_PIPE_CL")
+              (if (= mode "1")
+                (tc:add-lwpoly
+                  (list (list (+ (car p1) nx) (+ (cadr p1) ny))
+                        (list (+ (car p2) nx) (+ (cadr p2) ny))
+                        (list (- (car p2) nx) (- (cadr p2) ny))
+                        (list (- (car p1) nx) (- (cadr p1) ny)))
+                  t "TCAD_PIPE"))
+              (tc:add-text mid
+                (strcat matName " DN" (itoa dn) " L=" (tc:fmt segL 2) "m")
+                (max (* 0.6 halfOD) (* 75.0 fac)) "MC" "TCAD_PIPE_TXT")
+              ;; Elbow otomatis di titik belok
+              (if (> i 0)
+                (progn
+                  (setq a1 (angle (nth (1- i) pts) p1)
+                        a2 ang
+                        diffAng (abs (- a2 a1)))
+                  (if (> diffAng (tc:pi)) (setq diffAng (- (* 2.0 (tc:pi)) diffAng)))
+                  (if (> diffAng 0.1)
+                    (progn
+                      (tc:pipe-elbow-collar p1 (+ a1 (tc:pi)) a2 halfOD fac)
+                      (if (> diffAng 1.05) ; > 60 deg -> Elbow 90, else Elbow 45
+                        (setq elb90 (1+ elb90))
+                        (setq elb45 (1+ elb45)))))))
+              ;; Pipe Support otomatis
+              (if (> segL 0.6)
+                (progn
+                  (setq dSup 0.45)
+                  (while (< dSup (- segL 0.25))
+                    (setq supCnt (1+ supCnt)
+                          supPt (polar p1 ang (/ dSup (tc:unit-factor uIdx))))
+                    (tc:pipe-draw-support supPt ang halfOD fac supCnt)
+                    (setq dSup (+ dSup supSpM)))))
+              (setq i (1+ i)))))
+        (initget "Tee Wye Selesai")
+        (setq branchMode (getkword "\nTambah cabang atau selesai? [Tee/Wye/Selesai] <Selesai>: "))
+        (cond
+          ((= branchMode "Tee")   (setq branchMode "TEE"))
+          ((= branchMode "Wye")   (setq branchMode "WYE45"))
+          (t                      (setq keepRouting nil))))
+
+      (if (> totLen 0.0)
+        (progn
+          (setq btg (tc:ceil (/ totLen barLen))
+                lines (list (strcat "Pipa " matName " DN" (itoa dn) " (OD " (tc:fmt od 1) " mm)  |  Jarak Support: " (tc:fmt supSpM 1) " m")
+                            "----------------------------------------------------------------"
+                            (strcat "Panjang Total Pipa  : " (tc:fmt totLen 2) " m'  (" (itoa btg) " btg @" (tc:fmt barLen 0) "m)")
+                            (strcat "Elbow 90 deg        : " (itoa elb90) " bh")
+                            (strcat "Elbow 45 deg        : " (itoa elb45) " bh")
+                            (strcat "Tee Cabang          : " (itoa nTee) " bh")
+                            (strcat "Wye 45 deg Cabang   : " (itoa nWye) " bh")
+                            (strcat "Pipe Hanger/Clamp   : " (itoa supCnt) " set  (Rod M10: " (itoa (tc:ceil (/ (* supCnt 1.5) 3.0))) " btg @3m | Dynabolt: " (itoa supCnt) " bh)"))
+                rows (list (list (strcat "Pipa " matName " DN" (itoa dn)) (tc:fmt totLen 2) "m'")
+                           (list (strcat "Pipa Batangan (@" (tc:fmt barLen 0) "m)") (itoa btg) "btg")
+                           (list "Elbow 90 deg" (itoa elb90) "bh")
+                           (list "Elbow 45 deg" (itoa elb45) "bh")
+                           (list "Tee Cabang" (itoa nTee) "bh")
+                           (list "Wye 45 deg Cabang" (itoa nWye) "bh")
+                           (list "Pipe Hanger / Clamp" (itoa supCnt) "set")
+                           (list "Longdrat M10 (@3m)" (itoa (tc:ceil (/ (* supCnt 1.5) 3.0))) "btg")
+                           (list "Dynabolt M10" (itoa supCnt) "bh")))
+          (tc:show-report "MEP - BOM Pipe Auto-Routing" lines '("Item Material" "Jumlah" "Satuan") rows "MEP_Pipe_Route_BOM")))))
   (princ))
 
 (princ)

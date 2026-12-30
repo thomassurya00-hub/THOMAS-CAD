@@ -7,41 +7,58 @@
 (vl-load-com)
 
 ;;; ---------- 1. Take-Off Panjang per Layer ----------------------
-(defun c:TC_QSLEN ( / *error* uIdx waste wallH ss i e lay l byLay cntLay
-                      totL totGross totWall lines rows fac fn id act)
+(defun c:TC_QSLEN ( / *error* uIdx modeIdx waste wallH ss i e lay l byLay cntLay
+                      totL totGross totWall lines rows fac fn id act pts p pt ent)
   (defun *error* (msg)
     (if (not (wcmatch (strcase (if msg msg "")) "*CANCEL*,*QUIT*,*EXIT*"))
       (princ (strcat "\nTC_QSLEN error: " msg)))
     (princ))
 
-  (setq uIdx (tc:unit-guess) waste 5.0 wallH 0.0)
+  (setq uIdx (tc:unit-guess) modeIdx 0 waste 5.0 wallH 0.0)
   (setq fn
     (tc:dcl-write
       '("tc_qslen : dialog { label = \"[THOMAS-CAD QS] Take-Off Panjang & Pipa\";"
+        " : popup_list { key = \"mode\"; label = \"Metode Ambil\"; }"
         " : popup_list { key = \"unit\"; label = \"Satuan Gambar\"; }"
         " : edit_box { key = \"waste\"; label = \"Faktor Waste (%)\"; edit_width = 10; }"
         " : edit_box { key = \"wh\"; label = \"Tinggi Dinding/Area (m, 0=skip)\"; edit_width = 10; }"
-        " : text { label = \"Setelah klik Pilih Objek, blok/seleksi garis, polyline, arc, circle.\"; }"
         " ok_cancel; }")))
   (setq id (load_dialog fn))
   (if (and (> id 0) (new_dialog "tc_qslen" id))
     (progn
+      (tc:dcl-fill "mode" '("Pilih Objek (Single / Multiple)" "Buat Garis / Polyline Sendiri (Klik Titik)"))
       (tc:dcl-fill "unit" '("Millimeter (mm)" "Centimeter (cm)" "Meter (m)"))
+      (set_tile "mode" (itoa modeIdx))
       (set_tile "unit" (itoa uIdx))
       (set_tile "waste" (tc:fmt waste 1))
       (set_tile "wh" (tc:fmt wallH 2))
       (action_tile "accept"
-        "(setq uIdx (atoi (get_tile \"unit\")) waste (max 0.0 (tc:num (get_tile \"waste\") 0.0)) wallH (max 0.0 (tc:num (get_tile \"wh\") 0.0)))(done_dialog 1)")
+        "(setq modeIdx (atoi (get_tile \"mode\")) uIdx (atoi (get_tile \"unit\")) waste (max 0.0 (tc:num (get_tile \"waste\") 0.0)) wallH (max 0.0 (tc:num (get_tile \"wh\") 0.0)))(done_dialog 1)")
       (action_tile "cancel" "(done_dialog 0)")
       (setq act (start_dialog))))
   (tc:dcl-cleanup id fn)
 
   (if (= act 1)
     (progn
-      (princ "\nPilih garis / polyline / arc / spline / circle: ")
-      (setq ss (ssget '((0 . "LINE,LWPOLYLINE,POLYLINE,ARC,SPLINE,CIRCLE,ELLIPSE"))))
-      (if (not ss)
-        (alert "Tidak ada objek yang dipilih.")
+      (if (= modeIdx 1)
+        (progn
+          (setq pts nil)
+          (if (setq p (getpoint "\nKlik titik awal garis ukur: "))
+            (progn
+              (setq pts (list p))
+              (while (setq pt (getpoint p "\nKlik titik berikutnya (Enter selesai): "))
+                (setq pts (append pts (list pt)) p pt))))
+          (if (>= (length pts) 2)
+            (progn
+              (tc:ensure-layer "TCAD_QS_LINE" 4)
+              (setq ent (tc:add-lwpoly pts nil "TCAD_QS_LINE")
+                    ss (ssadd))
+              (if ent (ssadd ent ss)))))
+        (progn
+          (princ "\nPilih garis / polyline / arc / spline / circle (Single/Multiple): ")
+          (setq ss (ssget '((0 . "LINE,LWPOLYLINE,POLYLINE,ARC,SPLINE,CIRCLE,ELLIPSE"))))))
+      (if (or (not ss) (= (sslength ss) 0))
+        (alert "Tidak ada objek garis yang dipilih/dibuat.")
         (progn
           (setq fac (tc:unit-factor uIdx)
                 i 0 totL 0.0 byLay nil cntLay nil)
@@ -102,40 +119,74 @@
   (princ))
 
 ;;; ---------- 2. Take-Off Luas & Ruangan -------------------------
-(defun c:TC_QSAREA ( / *error* uIdx waste doLbl ss i e lay a p byLay cntLay perLay
-                       totA totGross totP fac fn id act c th)
+(defun c:TC_QSAREA ( / *error* uIdx modeIdx waste doLbl ss i e lay a p byLay cntLay perLay
+                       totA totGross totP fac fn id act c th pts pt p0 ent lastEnt newEnt)
   (defun *error* (msg)
     (if (not (wcmatch (strcase (if msg msg "")) "*CANCEL*,*QUIT*,*EXIT*"))
       (princ (strcat "\nTC_QSAREA error: " msg)))
     (princ))
 
-  (setq uIdx (tc:unit-guess) waste 5.0 doLbl "1")
+  (setq uIdx (tc:unit-guess) modeIdx 0 waste 5.0 doLbl "1")
   (setq fn
     (tc:dcl-write
       '("tc_qsarea : dialog { label = \"[THOMAS-CAD QS] Take-Off Luas & Keliling\";"
+        " : popup_list { key = \"mode\"; label = \"Metode Ambil\"; }"
         " : popup_list { key = \"unit\"; label = \"Satuan Gambar\"; }"
         " : edit_box { key = \"waste\"; label = \"Faktor Waste (%)\"; edit_width = 10; }"
-        " : toggle { key = \"lbl\"; label = \"Tulis label luas (m2) otomatis di tengah objek\"; }"
+        " : toggle { key = \"lbl\"; label = \"Tulis label luas (m2) otomatis di tengah area\"; }"
         " ok_cancel; }")))
   (setq id (load_dialog fn))
   (if (and (> id 0) (new_dialog "tc_qsarea" id))
     (progn
+      (tc:dcl-fill "mode"
+        '("Pilih Objek (Single / Multiple)"
+          "Buat Area / Polyline Sendiri (Klik Titik)"
+          "Klik di Dalam Area Tertutup (Boundary)"))
       (tc:dcl-fill "unit" '("Millimeter (mm)" "Centimeter (cm)" "Meter (m)"))
+      (set_tile "mode" (itoa modeIdx))
       (set_tile "unit" (itoa uIdx))
       (set_tile "waste" (tc:fmt waste 1))
       (set_tile "lbl" doLbl)
       (action_tile "accept"
-        "(setq uIdx (atoi (get_tile \"unit\")) waste (max 0.0 (tc:num (get_tile \"waste\") 0.0)) doLbl (get_tile \"lbl\"))(done_dialog 1)")
+        "(setq modeIdx (atoi (get_tile \"mode\")) uIdx (atoi (get_tile \"unit\")) waste (max 0.0 (tc:num (get_tile \"waste\") 0.0)) doLbl (get_tile \"lbl\"))(done_dialog 1)")
       (action_tile "cancel" "(done_dialog 0)")
       (setq act (start_dialog))))
   (tc:dcl-cleanup id fn)
 
   (if (= act 1)
     (progn
-      (princ "\nPilih polyline tertutup / circle / hatch / ellipse: ")
-      (setq ss (ssget '((0 . "LWPOLYLINE,POLYLINE,CIRCLE,ELLIPSE,HATCH,REGION"))))
-      (if (not ss)
-        (alert "Tidak ada objek yang dipilih.")
+      (cond
+        ((= modeIdx 1)
+         (setq pts nil)
+         (if (setq p0 (getpoint "\nKlik titik sudut pertama area: "))
+           (progn
+             (setq pts (list p0))
+             (while (setq pt (getpoint (last pts) "\nKlik sudut berikutnya (Enter untuk tutup area): "))
+               (setq pts (append pts (list pt))))))
+         (if (>= (length pts) 3)
+           (progn
+             (tc:ensure-layer "TCAD_QS_AREA" 3)
+             (setq ent (tc:add-lwpoly pts t "TCAD_QS_AREA")
+                   ss (ssadd))
+             (if ent (ssadd ent ss)))))
+        ((= modeIdx 2)
+         (tc:ensure-layer "TCAD_QS_AREA" 3)
+         (setq ss (ssadd))
+         (while (setq pt (getpoint "\nKlik titik di dalam ruangan/area tertutup (Enter selesai): "))
+           (setq lastEnt (entlast))
+           (vl-catch-all-apply '(lambda () (command "_.-BOUNDARY" pt "")))
+           (setq newEnt (entlast))
+           (if (and newEnt (not (eq newEnt lastEnt)))
+             (progn
+               (vl-catch-all-apply 'vla-put-layer (list (vlax-ename->vla-object newEnt) "TCAD_QS_AREA"))
+               (ssadd newEnt ss))
+             (princ "\n  Area tidak tertutup rapat di titik tersebut."))))
+        (t
+         (princ "\nPilih polyline tertutup / circle / hatch / ellipse (Single/Multiple): ")
+         (setq ss (ssget '((0 . "LWPOLYLINE,POLYLINE,CIRCLE,ELLIPSE,HATCH,REGION"))))))
+
+      (if (or (not ss) (= (sslength ss) 0))
+        (alert "Tidak ada area yang dipilih atau terbentuk.")
         (progn
           (setq fac (tc:unit-factor uIdx)
                 th (tc:text-height-default)
@@ -183,6 +234,7 @@
           (setq rows (append rows
                        (list (list "TOTAL" (itoa (sslength ss))
                                    (tc:fmt totA 3) (tc:fmt totGross 3) (tc:fmt totP 2)))))
+          (princ (strcat "\n[THOMAS-CAD] Luas terukur = " (tc:fmt totA 3) " m2 (+Waste: " (tc:fmt totGross 3) " m2)"))
           (tc:show-report
             "QS - Take-Off Luas & Keliling"
             lines
@@ -312,8 +364,32 @@
             "QS_Rekap_Layer")))))
   (princ))
 
-;;; ---------- 5. Kalkulator Beton, Besi & Bekisting --------------
-(defun c:TC_QSCONC ( / *error* L W H qty mIdx rKg waste formMode
+;;; ---------- 5. Kalkulator Beton, Besi & Bekisting (Auto-Standar)
+(defun tc:conc-suggest (L W fmode / hRec rRec)
+  (cond
+    ;; 0: Balok (tinggi ~ L/12, min 0.25m, step 5cm)
+    ((= fmode 0)
+     (setq hRec (max 0.25 (* 0.05 (tc:ceil (* (/ L 12.0) 20.0))))
+           rRec 150.0))
+    ;; 1: Kolom (L = tinggi kolom atau W = lebar, default H = max(W, 0.30))
+    ((= fmode 1)
+     (setq hRec (max 0.25 W)
+           rRec 180.0))
+    ;; 2: Pelat Lantai (tebal ~ min(P,L)/33, min 0.12m, step 1cm)
+    ((= fmode 2)
+     (setq hRec (max 0.12 (* 0.01 (tc:ceil (* (/ (min L W) 33.0) 100.0))))
+           rRec 110.0))
+    ;; 3: Pondasi Telapak (tebal ~ max(P,L)/4, min 0.25m, step 5cm)
+    ((= fmode 3)
+     (setq hRec (max 0.25 (* 0.05 (tc:ceil (* (/ (max L W) 4.0) 20.0))))
+           rRec 90.0))
+    ;; 4: Sloof (tinggi ~ L/15, min 0.25m, step 5cm)
+    (t
+     (setq hRec (max 0.25 (* 0.05 (tc:ceil (* (/ L 15.0) 20.0))))
+           rRec 135.0)))
+  (list hRec rRec))
+
+(defun c:TC_QSCONC ( / *error* L W H qty mIdx rKg waste formMode sug
                        volNet volGross mix cemKg sandM3 gravM3 waterL
                        zak50 zak40 steelKg bar12 formM2 plySheets
                        mutuName lines rows fn id act mixes)
@@ -331,32 +407,53 @@
       ("K-350 (fc' ~29.1 MPa)" 448.0 0.476 0.742 215.0)
       ("K-400 (fc' ~33.2 MPa)" 485.0 0.460 0.728 215.0)))
 
-  (setq L 4.0 W 0.30 H 0.60 qty 1.0 mIdx 2 rKg 120.0 waste 5.0 formMode 0)
+  (setq L 4.0 W 0.30 formMode 0
+        sug (tc:conc-suggest L W formMode)
+        H (car sug) rKg (cadr sug)
+        qty 1.0 mIdx 2 waste 5.0)
   (setq fn
     (tc:dcl-write
-      '("tc_qsconc : dialog { label = \"[THOMAS-CAD QS] Kalkulator Beton, Besi & Bekisting\";"
-        " : boxed_column { label = \"Dimensi Elemen (meter)\";"
-        "  : edit_box { key = \"L\"; label = \"Panjang L (m)\"; edit_width = 12; }"
-        "  : edit_box { key = \"W\"; label = \"Lebar B (m)\"; edit_width = 12; }"
-        "  : edit_box { key = \"H\"; label = \"Tinggi / Tebal H (m)\"; edit_width = 12; }"
+      '("tc_qsconc : dialog { label = \"[THOMAS-CAD QS] Kalkulator Beton (Auto-Standar & Custom)\";"
+        " : boxed_column { label = \"1. Input Utama (P x L + Tipe + Mutu)\";"
+        "  : popup_list { key = \"fmode\"; label = \"Tipe Elemen\"; }"
+        "  : popup_list { key = \"mix\"; label = \"Mutu Beton SNI\"; }"
+        "  : edit_box { key = \"L\"; label = \"Panjang / Bentang P (m)\"; edit_width = 12; }"
+        "  : edit_box { key = \"W\"; label = \"Lebar L (m)\"; edit_width = 12; }"
         "  : edit_box { key = \"qty\"; label = \"Jumlah Elemen\"; edit_width = 12; } }"
-        " : boxed_column { label = \"Spesifikasi Material (SNI)\";"
-        "  : popup_list { key = \"mix\"; label = \"Mutu Beton\"; }"
+        " : boxed_column { label = \"2. Rekomendasi Standar Otomatis (Bisa Di-Custom)\";"
+        "  : text { key = \"reclbl\"; width = 46; }"
+        "  : edit_box { key = \"H\"; label = \"Tinggi / Tebal T (m)\"; edit_width = 12; }"
         "  : edit_box { key = \"rkg\"; label = \"Rasio Pembesian (kg/m3)\"; edit_width = 12; }"
         "  : edit_box { key = \"waste\"; label = \"Faktor Waste (%)\"; edit_width = 12; }"
-        "  : popup_list { key = \"fmode\"; label = \"Tipe Bekisting\"; } }"
+        "  : button { key = \"rec\"; label = \"Reset ke Rekomendasi Standar\"; } }"
         " ok_cancel; }")))
   (setq id (load_dialog fn))
+
+  (defun tc:conc-sync ( / lv wv fm sg)
+    (setq lv (max 0.1 (tc:num (get_tile "L") 4.0))
+          wv (max 0.1 (tc:num (get_tile "W") 0.3))
+          fm (atoi (get_tile "fmode"))
+          sg (tc:conc-suggest lv wv fm))
+    (set_tile "H" (tc:fmt (car sg) 2))
+    (set_tile "rkg" (tc:fmt (cadr sg) 1))
+    (set_tile "reclbl"
+      (strcat "Standar otomatis: T=" (tc:fmt (car sg) 2) " m | Besi=" (tc:fmt (cadr sg) 0) " kg/m3")))
+
   (if (and (> id 0) (new_dialog "tc_qsconc" id))
     (progn
       (tc:dcl-fill "mix" (mapcar 'car mixes))
-      (tc:dcl-fill "fmode" '("Balok (2 sisi + bawah)" "Kolom (4 sisi)" "Pelat (bawah saja)" "Pondasi (4 sisi)"))
+      (tc:dcl-fill "fmode" '("Balok (T ~ P/12)" "Kolom (T = L, 4 sisi)" "Pelat Lantai (T ~ min/33)" "Pondasi Telapak" "Sloof (T ~ P/15)"))
       (set_tile "L" (tc:fmt L 2)) (set_tile "W" (tc:fmt W 2)) (set_tile "H" (tc:fmt H 2))
       (set_tile "qty" (tc:fmt qty 0)) (set_tile "mix" (itoa mIdx))
       (set_tile "rkg" (tc:fmt rKg 1)) (set_tile "waste" (tc:fmt waste 1))
       (set_tile "fmode" (itoa formMode))
+      (tc:conc-sync)
+      (action_tile "L"     "(tc:conc-sync)")
+      (action_tile "W"     "(tc:conc-sync)")
+      (action_tile "fmode" "(tc:conc-sync)")
+      (action_tile "rec"   "(tc:conc-sync)")
       (action_tile "accept"
-        "(setq L (max 0.01 (tc:num (get_tile \"L\") 1.0)) W (max 0.01 (tc:num (get_tile \"W\") 0.3)) H (max 0.01 (tc:num (get_tile \"H\") 0.3)) qty (max 1.0 (tc:num (get_tile \"qty\") 1.0)) mIdx (atoi (get_tile \"mix\")) rKg (max 0.0 (tc:num (get_tile \"rkg\") 0.0)) waste (max 0.0 (tc:num (get_tile \"waste\") 0.0)) formMode (atoi (get_tile \"fmode\")))(done_dialog 1)")
+        "(setq L (max 0.01 (tc:num (get_tile \"L\") 1.0)) W (max 0.01 (tc:num (get_tile \"W\") 0.3)) H (max 0.01 (tc:num (get_tile \"H\") 0.12)) qty (max 1.0 (tc:num (get_tile \"qty\") 1.0)) mIdx (atoi (get_tile \"mix\")) rKg (max 0.0 (tc:num (get_tile \"rkg\") 0.0)) waste (max 0.0 (tc:num (get_tile \"waste\") 0.0)) formMode (atoi (get_tile \"fmode\")))(done_dialog 1)")
       (action_tile "cancel" "(done_dialog 0)")
       (setq act (start_dialog))))
   (tc:dcl-cleanup id fn)
@@ -381,7 +478,7 @@
                        ((= formMode 0) (* L (+ W (* 2.0 H))))       ; balok
                        ((= formMode 1) (* 2.0 (+ W H) L))           ; kolom (L=tinggi)
                        ((= formMode 2) (* L W))                     ; pelat
-                       (t (* 2.0 (+ L W) H))))                      ; pondasi
+                       (t (* 2.0 (+ L W) H))))                      ; pondasi / sloof
             plySheets (tc:ceil (/ (* formM2 1.1) 2.9768)))          ; 1.22x2.44m = 2.9768 m2
       (setq lines
         (list (strcat "Mutu Beton : " mutuName "  |  Waste: " (tc:fmt waste 1) "%")
